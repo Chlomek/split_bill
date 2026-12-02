@@ -26,6 +26,9 @@ class LocalStore {
   final List<ExpenseItem> expenseItems = [];
   final List<Settlement> settlements = [];
 
+  /// When the copy of the server's data was last refreshed.
+  DateTime? lastSyncedAt;
+
   LocalStore(this._prefs) {
     _load();
   }
@@ -47,6 +50,8 @@ class LocalStore {
       return list.map((e) => fromJson(e as Map<String, dynamic>)).toList();
     }
 
+    final synced = doc['last_synced_at'] as String?;
+    lastSyncedAt = synced != null ? DateTime.tryParse(synced) : null;
     final profileJson = doc['profile'] as Map<String, dynamic>?;
     profile = profileJson != null ? UserProfile.fromJson(profileJson) : null;
     groups.addAll(read('groups', Group.fromJson));
@@ -57,9 +62,40 @@ class LocalStore {
     settlements.addAll(read('settlements', Settlement.fromJson));
   }
 
+  /// Replaces all group data with a `get_my_data` snapshot from the server.
+  /// Keeps the profile. Call [save] afterwards.
+  void replaceAll(Map<String, dynamic> snapshot) {
+    // Round-trip through JSON so nested maps get the types fromJson expects.
+    final doc = jsonDecode(jsonEncode(snapshot)) as Map<String, dynamic>;
+    List<T> read<T>(String key, T Function(Map<String, dynamic>) fromJson) {
+      final list = doc[key] as List<dynamic>? ?? const [];
+      return list.map((e) => fromJson(e as Map<String, dynamic>)).toList();
+    }
+
+    groups
+      ..clear()
+      ..addAll(read('groups', Group.fromJson));
+    members
+      ..clear()
+      ..addAll(read('members', GroupMember.fromJson));
+    expenses
+      ..clear()
+      ..addAll(read('expenses', Expense.fromJson));
+    splits
+      ..clear()
+      ..addAll(read('expense_splits', ExpenseSplit.fromJson));
+    expenseItems
+      ..clear()
+      ..addAll(read('expense_items', ExpenseItem.fromJson));
+    settlements
+      ..clear()
+      ..addAll(read('settlements', Settlement.fromJson));
+  }
+
   Future<void> save() async {
     final doc = {
       'version': schemaVersion,
+      'last_synced_at': lastSyncedAt?.toIso8601String(),
       'profile': profile?.toJson(),
       'groups': groups.map((e) => e.toJson()).toList(),
       'members': members.map((e) => e.toJson()).toList(),
