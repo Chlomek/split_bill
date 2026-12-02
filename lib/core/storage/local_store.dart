@@ -6,6 +6,7 @@ import '../../features/expenses/domain/expense.dart';
 import '../../features/expenses/domain/expense_item.dart';
 import '../../features/expenses/domain/expense_split.dart';
 import '../../features/groups/domain/group.dart';
+import '../../features/groups/domain/group_event.dart';
 import '../../features/groups/domain/group_member.dart';
 import '../../features/settlements/domain/settlement.dart';
 
@@ -25,6 +26,9 @@ class LocalStore {
   final List<ExpenseSplit> splits = [];
   final List<ExpenseItem> expenseItems = [];
   final List<Settlement> settlements = [];
+
+  /// Notes in the groups' history, such as who unlinked whom.
+  final List<GroupEvent> events = [];
 
   /// When the copy of the server's data was last refreshed.
   DateTime? lastSyncedAt;
@@ -60,6 +64,7 @@ class LocalStore {
     splits.addAll(read('splits', ExpenseSplit.fromJson));
     expenseItems.addAll(read('expense_items', ExpenseItem.fromJson));
     settlements.addAll(read('settlements', Settlement.fromJson));
+    events.addAll(read('events', GroupEvent.fromJson));
   }
 
   /// Replaces all group data with a `get_my_data` snapshot from the server.
@@ -90,6 +95,9 @@ class LocalStore {
     settlements
       ..clear()
       ..addAll(read('settlements', Settlement.fromJson));
+    events
+      ..clear()
+      ..addAll(read('events', GroupEvent.fromJson));
   }
 
   Future<void> save() async {
@@ -103,6 +111,7 @@ class LocalStore {
       'splits': splits.map((e) => e.toJson()).toList(),
       'expense_items': expenseItems.map((e) => e.toJson()).toList(),
       'settlements': settlements.map((e) => e.toJson()).toList(),
+      'events': events.map((e) => e.toJson()).toList(),
     };
     await _prefs.setString(storageKey, jsonEncode(doc));
   }

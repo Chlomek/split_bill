@@ -18,6 +18,7 @@ import '../../settlements/domain/settlement.dart';
 import '../../settlements/domain/settlement_debt.dart';
 import '../data/group_repository.dart';
 import '../domain/group.dart';
+import '../domain/group_event.dart';
 import '../domain/group_member.dart';
 
 /// The person using this device; null until onboarding is finished.
@@ -38,6 +39,9 @@ class GroupDetail {
   final List<ExpenseSplit> splits;
   final List<ExpenseItem> items;
   final List<Settlement> settlements;
+
+  /// Notes in the history, such as who unlinked whom from their phone.
+  final List<GroupEvent> events;
 
   /// Member ID -> net balance (positive = is owed, negative = owes).
   final Map<String, double> balances;
@@ -67,6 +71,7 @@ class GroupDetail {
     required this.splits,
     required this.items,
     required this.settlements,
+    this.events = const [],
     required this.balances,
     required this.debts,
     required this.me,
@@ -201,6 +206,10 @@ final groupDetailProvider = FutureProvider.family<GroupDetail?, String>((
     splits: splits,
     items: items,
     settlements: settlements,
+    events: [
+      for (final e in ref.read(localStoreProvider).events)
+        if (e.groupId == groupId) e,
+    ],
     balances: balances,
     debts: DebtSimplifier.simplifyDebts(balances),
     me: me,

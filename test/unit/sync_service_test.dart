@@ -139,6 +139,30 @@ void main() {
     expect(store.groups.map((g) => g.id), ['newer']);
   });
 
+  test('refresh keeps the group notes and saves them', () async {
+    api.respond('get_my_data', {
+      ...snapshot(),
+      'events': [
+        {
+          'id': 'ev1',
+          'group_id': 'g2',
+          'kind': 'unlink',
+          'actor_member_id': 'm1',
+          'target_member_id': 'm2',
+          'created_at': '2026-12-02T18:00:00+00:00',
+        },
+      ],
+    });
+
+    await sync().refresh();
+
+    final note = store.events.single;
+    expect(note.kind, 'unlink');
+    expect(note.actorMemberId, 'm1');
+    expect(note.targetMemberId, 'm2');
+    expect(LocalStore(prefs).events.single.id, 'ev1');
+  });
+
   test('replaceAll drops a group that disappeared from the server', () {
     store.replaceAll(snapshot(groupId: 'g3'));
     expect(store.groups.map((g) => g.id), ['g3']);

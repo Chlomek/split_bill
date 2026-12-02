@@ -289,6 +289,39 @@ Future<void> main() async {
       expectThat((back['groups'] as List).length == 1, 'did not get back in');
     });
 
+    await check('only_creator_unlinks_and_it_is_noted', () async {
+      // Cyril joins as a new member; Bob (not the creator) may not unlink him.
+      await c.rpc(
+        'join_group',
+        params: {'p_code': code, 'p_claim_member_id': null},
+      );
+      final members = (await _myData(a))['members'] as List;
+      final cyrilId =
+          members.firstWhere(
+                (m) => m['user_id'] == c.auth.currentUser!.id,
+              )['id']
+              as String;
+      await expectError(
+        'SB403',
+        () => b.rpc('unlink_member', params: {'p_member_id': cyrilId}),
+      );
+      // Nobody can unlink the creator.
+      await expectError(
+        'SB403',
+        () => b.rpc('unlink_member', params: {'p_member_id': aliceMemberId}),
+      );
+      // The creator can, and everyone sees a note about it.
+      await a.rpc('unlink_member', params: {'p_member_id': cyrilId});
+      final events = (await _myData(b))['events'] as List? ?? const [];
+      final note = events.where(
+        (e) =>
+            e['kind'] == 'unlink' &&
+            e['target_member_id'] == cyrilId &&
+            e['actor_member_id'] == aliceMemberId,
+      );
+      expectThat(note.length == 1, 'no unlink note in the history');
+    });
+
     await check('unknown_invite_code', () async {
       await expectError(
         'SB404',

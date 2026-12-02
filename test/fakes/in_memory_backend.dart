@@ -14,6 +14,7 @@ class InMemoryBackend extends FakeBackendApi {
   final items = <Map<String, dynamic>>[];
   final splits = <Map<String, dynamic>>[];
   final settlements = <Map<String, dynamic>>[];
+  final events = <Map<String, dynamic>>[];
   var _clock = DateTime.utc(2026, 12, 1);
 
   InMemoryBackend() {
@@ -81,6 +82,8 @@ class InMemoryBackend extends FakeBackendApi {
         settlements.firstWhere(
           (s) => s['id'] == p['p_settlement_id'],
         )['deleted_at'] = _now();
+      case 'unlink_member':
+        _unlink(p['p_member_id'] as String);
       case 'get_my_data':
         return _myData();
     }
@@ -125,6 +128,30 @@ class InMemoryBackend extends FakeBackendApi {
     return expenses.firstWhere((e) => e['id'] == id)['updated_at'] as String;
   }
 
+  /// Same rules as the server: only the creator, never the creator.
+  void _unlink(String memberId) {
+    final target = members.firstWhere((m) => m['id'] == memberId);
+    final group = groups.firstWhere((g) => g['id'] == target['group_id']);
+    final me = members.firstWhere(
+      (m) => m['group_id'] == group['id'] && m['user_id'] == userId,
+    )['id'];
+    final creator = group['created_by_member_id'];
+    if (me != creator || memberId == creator)
+      throw BackendRejected('SB403', 'only the creator');
+    if (target['user_id'] == null) return;
+    target
+      ..['user_id'] = null
+      ..['is_virtual'] = true;
+    events.add({
+      'id': 'ev${events.length + 1}',
+      'group_id': group['id'],
+      'kind': 'unlink',
+      'actor_member_id': me,
+      'target_member_id': memberId,
+      'created_at': _now(),
+    });
+  }
+
   Map<String, dynamic> _myData() {
     final mine = {
       for (final m in members)
@@ -147,6 +174,7 @@ class InMemoryBackend extends FakeBackendApi {
       'settlements': settlements
           .where((s) => mine.contains(s['group_id']) && s['deleted_at'] == null)
           .toList(),
+      'events': events.where((e) => mine.contains(e['group_id'])).toList(),
     });
   }
 }
