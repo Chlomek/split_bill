@@ -17,6 +17,7 @@ import '../../settlements/domain/settlement.dart';
 import '../../settlements/domain/settlement_debt.dart';
 import '../application/group_providers.dart';
 import '../data/invite_repository.dart';
+import '../domain/group_event.dart';
 import '../domain/group_member.dart';
 import 'create_group_sheet.dart';
 import 'group_visuals.dart';
@@ -609,7 +610,12 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
               color: isMe ? AppTheme.balanceColor(balance) : AppColors.ink,
             ),
           ),
-          if (!isMe && member.userId != null)
+          // Only the creator may unlink, never themselves: anyone with the
+          // invite code could take over an unlinked place.
+          if (!isMe &&
+              member.userId != null &&
+              d.me?.id == d.group.createdByMemberId &&
+              member.id != d.group.createdByMemberId)
             PopupMenuButton<String>(
               tooltip: 'Možnosti člena',
               icon: const Icon(LucideIcons.ellipsisVertical, size: 18),
@@ -669,7 +675,7 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
   // ---------------------------------------------------------------------
 
   Widget _history(BuildContext context) {
-    final entries = <Object>[...d.expenses, ...d.settlements]
+    final entries = <Object>[...d.expenses, ...d.settlements, ...d.events]
       ..sort((a, b) => _dateOf(b).compareTo(_dateOf(a)));
     final visible = _showAllHistory ? entries : entries.take(3).toList();
 
@@ -703,9 +709,11 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
             ),
           ),
         for (final entry in visible) ...[
-          entry is Expense
-              ? _expenseRow(context, entry)
-              : _settlementRow(context, entry as Settlement),
+          switch (entry) {
+            Expense e => _expenseRow(context, e),
+            Settlement s => _settlementRow(context, s),
+            _ => _eventRow(entry as GroupEvent),
+          },
           const SizedBox(height: 8),
         ],
         if (!_showAllHistory && entries.length > 3)
@@ -875,8 +883,54 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
     );
   }
 
-  static DateTime _dateOf(Object entry) =>
-      entry is Expense ? entry.createdAt : (entry as Settlement).createdAt;
+  /// A note everyone in the group sees, so unlinking someone is never
+  /// done quietly. Nothing to open, so not tappable.
+  Widget _eventRow(GroupEvent event) {
+    final actor = event.actorMemberId == d.me?.id
+        ? 'ty'
+        : d.memberName(event.actorMemberId);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: AppColors.doneFill,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.line),
+      ),
+      child: Row(
+        children: [
+          const Icon(LucideIcons.unlink, size: 16, color: AppColors.muted),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${d.memberName(event.targetMemberId)} · '
+                  'odpojen(a) od telefonu',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Odpojil(a): $actor · '
+                  '${TextFormatter.dateTime(event.createdAt)}',
+                  style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static DateTime _dateOf(Object entry) => switch (entry) {
+    Expense e => e.createdAt,
+    Settlement s => s.createdAt,
+    _ => (entry as GroupEvent).createdAt,
+  };
 
   Future<void> _confirmDeleteSettlement(
     BuildContext context,
@@ -946,28 +1000,48 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-          child: Row(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Expanded(
-                child: AppButton(
-                  label: 'Vyfotit účtenku',
-                  icon: LucideIcons.camera,
-                  fontSize: 15,
-                  horizontalPadding: 10,
-                  onPressed: () =>
-                      context.push(RouteNames.scanReceipt(_groupId)),
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: AppButton(
+                      label: 'Vyfotit účtenku',
+                      icon: LucideIcons.camera,
+                      fontSize: 15,
+                      horizontalPadding: 10,
+                      onPressed: () =>
+                          context.push(RouteNames.scanReceipt(_groupId)),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: AppButton(
+                      label: 'Zadat ručně',
+                      icon: LucideIcons.pencil,
+                      fontSize: 15,
+                      horizontalPadding: 10,
+                      kind: AppButtonKind.outline,
+                      onPressed: () => showAddExpenseSheet(context, _groupId),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: AppButton(
-                  label: 'Zadat ručně',
-                  icon: LucideIcons.pencil,
-                  fontSize: 15,
-                  horizontalPadding: 10,
-                  kind: AppButtonKind.outline,
-                  onPressed: () => showAddExpenseSheet(context, _groupId),
+              // Photos taken earlier (a long receipt can be several photos).
+              TextButton.icon(
+                onPressed: () => context.push(
+                  RouteNames.scanReceipt(_groupId, gallery: true),
+                ),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.ink,
+                  minimumSize: const Size(44, 40),
+                ),
+                icon: const Icon(LucideIcons.image, size: 16),
+                label: const Text(
+                  'Vybrat fotky z galerie',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                 ),
               ),
             ],

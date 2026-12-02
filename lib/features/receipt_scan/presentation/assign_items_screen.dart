@@ -263,7 +263,7 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
         a.withPieces(sel, nextCount),
         teach
             ? _Notice(
-                '1 z ${line.quantity} ks: ${_name(d, sel)}. Klepni znovu za '
+                '1 z ${line.quantity}\u00A0ks: ${_name(d, sel)}. Klepni znovu za '
                 'další kus, podržením řádku opravíš cenu.',
               )
             : null,
@@ -779,7 +779,7 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
               : '');
     } else {
       summary = takers
-          .map((m) => '${_name(d, m)} ${a.piecesOf(m)}×')
+          .map((m) => '${_name(d, m)} ${a.piecesOf(m)}×')
           .join(' · ');
     }
 
@@ -792,7 +792,7 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
     String tail = '';
     var tailColor = AppColors.amber;
     if (state == _RowState.partial) {
-      tail = 'zbývá ${split.openPieces} ks';
+      tail = 'zbývá ${split.openPieces}\u00A0ks';
     } else if (split.proportional) {
       tail = 'poměrně · ${a.taps}/$qty';
     } else if (a.restToEveryone &&
@@ -1072,7 +1072,7 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        'Všech ${overLine.quantity} ks položky '
+                        'Všech ${overLine.quantity}\u00A0ks položky '
                         '${overLine.name} už je rozdaných. Přidat další kus '
                         '(${_name(d, _over!.memberId)})? Pak se rozdělí '
                         'poměrně a ostatním klesne cena.',

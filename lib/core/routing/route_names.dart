@@ -8,7 +8,10 @@ class RouteNames {
   static const String uploadLocal = '/upload-local';
 
   static String groupDetail(String groupId) => '/group/$groupId';
-  static String scanReceipt(String groupId) => '/group/$groupId/scan';
+
+  /// [gallery]: pick photos from the gallery instead of opening the camera.
+  static String scanReceipt(String groupId, {bool gallery = false}) =>
+      '/group/$groupId/scan${gallery ? '?from=gallery' : ''}';
   static String assignItems(String groupId) => '/group/$groupId/assign-items';
   static String expenseDetail(String groupId, String expenseId) =>
       '/group/$groupId/expense/$expenseId';

@@ -22,7 +22,14 @@ enum _ScanState { capturing, reading, failed, onDevice }
 class ScanReceiptScreen extends ConsumerStatefulWidget {
   final String groupId;
 
-  const ScanReceiptScreen({super.key, required this.groupId});
+  /// Start with the gallery (photos taken earlier) instead of the camera.
+  final bool fromGallery;
+
+  const ScanReceiptScreen({
+    super.key,
+    required this.groupId,
+    this.fromGallery = false,
+  });
 
   @override
   ConsumerState<ScanReceiptScreen> createState() => _ScanReceiptScreenState();
@@ -54,7 +61,9 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen>
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _fromCamera());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => widget.fromGallery ? _fromGallery() : _fromCamera(),
+    );
   }
 
   @override
@@ -111,8 +120,12 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen>
     } catch (e, stackTrace) {
       debugPrint('Gallery pick failed: $e\n$stackTrace');
     }
-    if (files.isNotEmpty && mounted && attempt == _attempt) {
+    if (!mounted || attempt != _attempt) return;
+    if (files.isNotEmpty) {
       await _read(files, attempt);
+    } else if (_state == _ScanState.capturing) {
+      // Gallery closed without a photo, nothing read yet: go back.
+      context.pop();
     }
   }
 

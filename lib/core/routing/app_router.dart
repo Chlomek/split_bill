@@ -51,8 +51,10 @@ final GoRouter appRouter = GoRouter(
             // Receipt capture and reading
             GoRoute(
               path: 'scan',
-              builder: (context, state) =>
-                  ScanReceiptScreen(groupId: state.pathParameters['id'] ?? ''),
+              builder: (context, state) => ScanReceiptScreen(
+                groupId: state.pathParameters['id'] ?? '',
+                fromGallery: state.uri.queryParameters['from'] == 'gallery',
+              ),
             ),
             // 3. Assign receipt items to members (person first)
             GoRoute(

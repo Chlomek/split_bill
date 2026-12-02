@@ -423,7 +423,7 @@ class _ItemLine extends StatelessWidget {
       who = names.length == 2 ? '${names.join(' a ')} napůl' : names.join(', ');
     } else {
       who = takers
-          .map((m) => '${displayName(detail, m)} ${item.pieces[m]}×')
+          .map((m) => '${displayName(detail, m)} ${item.pieces[m]}×')
           .join(' · ');
       if (item.restToEveryone) who += ' · zbytek všem';
     }
@@ -441,7 +441,7 @@ class _ItemLine extends StatelessWidget {
                 ),
                 if (item.quantity > 1)
                   TextSpan(
-                    text: '  ${item.quantity} ks',
+                    text: '\u00A0\u00A0${item.quantity}\u00A0ks',
                     style: AppFonts.money(
                       size: 12,
                       weight: FontWeight.w400,

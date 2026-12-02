@@ -18,6 +18,9 @@ class DocumentCaptureService {
     try {
       final List<String>? pictures = await CunningDocumentScanner.getPictures(
         noOfPages: maxPages,
+        // Also lets the user pick photos taken earlier: a gallery shortcut
+        // inside Android's scanner, a camera-or-gallery choice on iOS.
+        scannerSource: ScannerSource.cameraAndGallery,
       );
       if (pictures == null || pictures.isEmpty) return [];
       return pictures.map((path) => File(path)).toList();
