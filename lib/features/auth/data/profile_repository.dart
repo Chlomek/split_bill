@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/storage/local_store.dart';
+import '../../../core/backend/backend_api.dart';
 import '../domain/user_profile.dart';
+import 'remote_profile_repository.dart';
 
 /// Storage contract for the person using this device.
 abstract class ProfileRepository {
@@ -28,6 +30,12 @@ class LocalProfileRepository implements ProfileRepository {
 
   @override
   Future<UserProfile?> getProfile() async => _store.profile;
+
+  /// Stores [profile] as the person using this device.
+  Future<void> saveProfile(UserProfile profile) async {
+    _store.profile = profile;
+    await _store.save();
+  }
 
   @override
   Future<UserProfile> saveName(String name) async {
@@ -59,7 +67,8 @@ class LocalProfileRepository implements ProfileRepository {
 }
 
 final profileRepositoryProvider = Provider<ProfileRepository>(
-  (ref) => LocalProfileRepository(
+  (ref) => RemoteProfileRepository(
+    ref.watch(backendApiProvider),
     ref.watch(localStoreProvider),
     const FlutterSecureStorage(),
   ),

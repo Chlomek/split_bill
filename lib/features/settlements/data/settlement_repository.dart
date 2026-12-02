@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/storage/local_store.dart';
 import '../domain/settlement.dart';
+import '../../../core/backend/backend_api.dart';
+import '../../../core/backend/sync_service.dart';
+import 'remote_settlement_repository.dart';
 
 /// Storage contract for recorded payments between group members.
 abstract class SettlementRepository {
@@ -34,5 +37,9 @@ class LocalSettlementRepository implements SettlementRepository {
 }
 
 final settlementRepositoryProvider = Provider<SettlementRepository>(
-  (ref) => LocalSettlementRepository(ref.watch(localStoreProvider)),
+  (ref) => RemoteSettlementRepository(
+    ref.watch(backendApiProvider),
+    ref.watch(syncServiceProvider),
+    ref.watch(localStoreProvider),
+  ),
 );

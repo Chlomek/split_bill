@@ -8,6 +8,9 @@ import 'dart:io';
 import 'package:split_bill/app.dart';
 import 'package:split_bill/core/services/document_capture_service.dart';
 import 'package:split_bill/core/storage/local_store.dart';
+import 'package:split_bill/core/backend/backend_api.dart';
+
+import '../fakes/in_memory_backend.dart';
 
 /// Drives the real screens through the core loop:
 /// onboarding -> new group with a member without the app -> manual
@@ -54,6 +57,7 @@ void main() {
         overrides: [
           sharedPreferencesProvider.overrideWithValue(prefs),
           documentCaptureProvider.overrideWithValue(_NoCamera()),
+          backendApiProvider.overrideWithValue(InMemoryBackend()),
         ],
         child: const SplitBillApp(),
       ),

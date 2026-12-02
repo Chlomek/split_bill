@@ -3,6 +3,9 @@ import '../../../core/storage/local_store.dart';
 import '../domain/expense.dart';
 import '../domain/expense_item.dart';
 import '../domain/expense_split.dart';
+import '../../../core/backend/backend_api.dart';
+import '../../../core/backend/sync_service.dart';
+import 'remote_expense_repository.dart';
 
 /// Storage contract for expenses and their per-member splits.
 abstract class ExpenseRepository {
@@ -15,14 +18,17 @@ abstract class ExpenseRepository {
   Future<List<ExpenseItem>> getItems(String groupId);
 
   /// Stores an expense together with its splits (and receipt lines) as one
-  /// unit. An existing expense with the same ID is replaced.
+  /// unit. An existing expense with the same ID is replaced. When editing,
+  /// [expectedUpdatedAt] is the version the phone last saw; the server
+  /// refuses the save if someone changed the expense since.
   Future<void> saveExpense(
     Expense expense,
     List<ExpenseSplit> splits, {
     List<ExpenseItem> items = const [],
+    DateTime? expectedUpdatedAt,
   });
 
-  Future<void> deleteExpense(String expenseId);
+  Future<void> deleteExpense(String expenseId, {DateTime? expectedUpdatedAt});
 }
 
 class LocalExpenseRepository implements ExpenseRepository {
@@ -61,6 +67,7 @@ class LocalExpenseRepository implements ExpenseRepository {
     Expense expense,
     List<ExpenseSplit> splits, {
     List<ExpenseItem> items = const [],
+    DateTime? expectedUpdatedAt,
   }) async {
     _removeExpense(expense.id);
     _store.expenses.add(expense);
@@ -70,7 +77,10 @@ class LocalExpenseRepository implements ExpenseRepository {
   }
 
   @override
-  Future<void> deleteExpense(String expenseId) async {
+  Future<void> deleteExpense(
+    String expenseId, {
+    DateTime? expectedUpdatedAt,
+  }) async {
     _removeExpense(expenseId);
     await _store.save();
   }
@@ -83,5 +93,9 @@ class LocalExpenseRepository implements ExpenseRepository {
 }
 
 final expenseRepositoryProvider = Provider<ExpenseRepository>(
-  (ref) => LocalExpenseRepository(ref.watch(localStoreProvider)),
+  (ref) => RemoteExpenseRepository(
+    ref.watch(backendApiProvider),
+    ref.watch(syncServiceProvider),
+    ref.watch(localStoreProvider),
+  ),
 );

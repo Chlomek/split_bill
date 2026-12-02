@@ -5,6 +5,9 @@ import '../../../core/storage/local_store.dart';
 import '../../auth/domain/user_profile.dart';
 import '../domain/group.dart';
 import '../domain/group_member.dart';
+import '../../../core/backend/backend_api.dart';
+import '../../../core/backend/sync_service.dart';
+import 'remote_group_repository.dart';
 
 /// Storage contract for groups and their members. The UI only talks to this
 /// interface, so the local implementation can later be replaced by Supabase.
@@ -64,7 +67,7 @@ class LocalGroupRepository implements GroupRepository {
     final group = Group(
       id: _uuid.v4(),
       name: name,
-      inviteCode: _generateInviteCode(),
+      inviteCode: generateInviteCode(),
       createdBy: creator.id,
       createdAt: DateTime.now(),
       type: type,
@@ -151,17 +154,22 @@ class LocalGroupRepository implements GroupRepository {
     await _store.save();
   }
 
-  /// Short code without look-alike characters (0/O, 1/I).
-  String _generateInviteCode() {
-    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    final random = Random.secure();
-    return List.generate(
-      8,
-      (_) => alphabet[random.nextInt(alphabet.length)],
-    ).join();
-  }
+}
+
+/// Short invite code without look-alike characters (0/O, 1/I).
+String generateInviteCode() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  final random = Random.secure();
+  return List.generate(
+    8,
+    (_) => alphabet[random.nextInt(alphabet.length)],
+  ).join();
 }
 
 final groupRepositoryProvider = Provider<GroupRepository>(
-  (ref) => LocalGroupRepository(ref.watch(localStoreProvider)),
+  (ref) => RemoteGroupRepository(
+    ref.watch(backendApiProvider),
+    ref.watch(syncServiceProvider),
+    ref.watch(localStoreProvider),
+  ),
 );
