@@ -8,6 +8,10 @@ class Settlement {
   final double amount;
   final DateTime createdAt;
 
+  /// Who recorded the payment (Supabase user id); null if saved only on the
+  /// phone.
+  final String? createdBy;
+
   const Settlement({
     required this.id,
     required this.groupId,
@@ -15,6 +19,7 @@ class Settlement {
     required this.toMemberId,
     required this.amount,
     required this.createdAt,
+    this.createdBy,
   });
 
   Map<String, dynamic> toJson() {
@@ -25,6 +30,7 @@ class Settlement {
       'to_member_id': toMemberId,
       'amount': amount,
       'created_at': createdAt.toIso8601String(),
+      'created_by': createdBy,
     };
   }
 
@@ -38,6 +44,7 @@ class Settlement {
       createdAt: json['created_at'] != null
           ? DateTime.parse(json['created_at'] as String)
           : DateTime.now(),
+      createdBy: json['created_by'] as String?,
     );
   }
 }

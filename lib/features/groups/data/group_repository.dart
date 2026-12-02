@@ -60,6 +60,7 @@ class LocalGroupRepository implements GroupRepository {
     required UserProfile creator,
     GroupType type = GroupType.other,
   }) async {
+    final creatorMemberId = _uuid.v4();
     final group = Group(
       id: _uuid.v4(),
       name: name,
@@ -67,11 +68,12 @@ class LocalGroupRepository implements GroupRepository {
       createdBy: creator.id,
       createdAt: DateTime.now(),
       type: type,
+      createdByMemberId: creatorMemberId,
     );
     _store.groups.add(group);
     _store.members.add(
       GroupMember(
-        id: _uuid.v4(),
+        id: creatorMemberId,
         groupId: group.id,
         userId: creator.id,
         displayName: creator.name,
@@ -93,6 +95,7 @@ class LocalGroupRepository implements GroupRepository {
       createdBy: old.createdBy,
       createdAt: old.createdAt,
       type: old.type,
+      createdByMemberId: old.createdByMemberId,
     );
     await _store.save();
   }

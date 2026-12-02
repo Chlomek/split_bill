@@ -10,6 +10,9 @@ class Group {
   final DateTime createdAt;
   final GroupType type;
 
+  /// The creator's membership; only it may delete the group.
+  final String? createdByMemberId;
+
   const Group({
     required this.id,
     required this.name,
@@ -17,6 +20,7 @@ class Group {
     required this.createdBy,
     required this.createdAt,
     this.type = GroupType.other,
+    this.createdByMemberId,
   });
 
   Map<String, dynamic> toJson() {
@@ -27,6 +31,7 @@ class Group {
       'created_by': createdBy,
       'created_at': createdAt.toIso8601String(),
       'type': type.name,
+      'created_by_member_id': createdByMemberId,
     };
   }
 
@@ -43,6 +48,7 @@ class Group {
         (t) => t.name == json['type'],
         orElse: () => GroupType.other,
       ),
+      createdByMemberId: json['created_by_member_id'] as String?,
     );
   }
 }

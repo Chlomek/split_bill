@@ -11,6 +11,13 @@ class Expense {
   /// for a manual entry.
   final String? source;
 
+  /// Who added the expense (Supabase user id), and who last changed it and
+  /// when. Null for expenses saved only on the phone. [updatedAt] is the
+  /// version the server checks when the expense is edited.
+  final String? createdBy;
+  final String? updatedBy;
+  final DateTime? updatedAt;
+
   const Expense({
     required this.id,
     required this.groupId,
@@ -19,6 +26,9 @@ class Expense {
     required this.title,
     required this.createdAt,
     this.source,
+    this.createdBy,
+    this.updatedBy,
+    this.updatedAt,
   });
 
   Map<String, dynamic> toJson() {
@@ -30,6 +40,9 @@ class Expense {
       'title': title,
       'created_at': createdAt.toIso8601String(),
       'source': source,
+      'created_by': createdBy,
+      'updated_by': updatedBy,
+      'updated_at': updatedAt?.toIso8601String(),
     };
   }
 
@@ -44,6 +57,11 @@ class Expense {
           ? DateTime.parse(json['created_at'] as String)
           : DateTime.now(),
       source: json['source'] as String?,
+      createdBy: json['created_by'] as String?,
+      updatedBy: json['updated_by'] as String?,
+      updatedAt: json['updated_at'] != null
+          ? DateTime.parse(json['updated_at'] as String)
+          : null,
     );
   }
 }

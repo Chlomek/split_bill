@@ -124,4 +124,15 @@ void main() {
     final names = (await groups.getMembers(group.id)).map((m) => m.displayName);
     expect(names, ['Karel', 'Honza']);
   });
+
+  test('a new group remembers its creator membership, also after renaming',
+      () async {
+    final repo = LocalGroupRepository(LocalStore(prefs));
+    final group = await repo.createGroup(name: 'Hory', creator: creator);
+    final me = (await repo.getMembers(group.id)).single;
+    expect(group.createdByMemberId, me.id);
+
+    await repo.renameGroup(group.id, 'Tatry');
+    expect((await repo.getGroup(group.id))!.createdByMemberId, me.id);
+  });
 }
