@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/backend/backend_api.dart';
 import '../../../core/config/theme.dart';
+import '../../../core/ui/backend_messages.dart';
 import '../../../core/ui/receipt_widgets.dart';
 import '../../groups/application/group_providers.dart';
 
@@ -15,6 +17,7 @@ class OnboardingView extends ConsumerStatefulWidget {
 class _OnboardingViewState extends ConsumerState<OnboardingView> {
   final _controller = TextEditingController();
   bool _saving = false;
+  String? _error;
 
   @override
   void dispose() {
@@ -25,8 +28,23 @@ class _OnboardingViewState extends ConsumerState<OnboardingView> {
   Future<void> _continue() async {
     final name = _controller.text.trim();
     if (name.isEmpty || _saving) return;
-    setState(() => _saving = true);
-    await ref.read(groupActionsProvider).saveProfile(name: name);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await ref.read(groupActionsProvider).saveProfile(name: name);
+    } on Exception catch (e) {
+      // Keep the typed name; they can try again once online.
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = e is BackendOffline
+              ? 'Pro první spuštění potřebuješ internet.'
+              : backendErrorMessage(e);
+        });
+      }
+    }
   }
 
   @override
@@ -84,7 +102,10 @@ class _OnboardingViewState extends ConsumerState<OnboardingView> {
                     textInputAction: TextInputAction.done,
                     onChanged: (_) => setState(() {}),
                     onSubmitted: (_) => _continue(),
-                    decoration: const InputDecoration(hintText: 'Např. Kája'),
+                    decoration: InputDecoration(
+                      hintText: 'Např. Kája',
+                      errorText: _error,
+                    ),
                   ),
                 ],
               ),

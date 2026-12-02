@@ -5,6 +5,7 @@ class RouteNames {
   static const String home = '/';
   static const String invite = '/invite/:code';
   static const String paywall = '/paywall';
+  static const String uploadLocal = '/upload-local';
 
   static String groupDetail(String groupId) => '/group/$groupId';
   static String scanReceipt(String groupId) => '/group/$groupId/scan';
