@@ -37,7 +37,8 @@ class BalanceCalculator {
       add(settlement.toMemberId, -amount);
     }
 
-    return balances
-        .map((id, value) => MapEntry(id, SplitCalculator.fromMinor(value)));
+    return balances.map(
+      (id, value) => MapEntry(id, SplitCalculator.fromMinor(value)),
+    );
   }
 }

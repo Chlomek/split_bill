@@ -23,7 +23,9 @@ class QrPaymentService {
     if (message != null && message.isNotEmpty) {
       // Limit message to 60 alphanumeric characters per SPAYD spec
       final cleanMsg = message.replaceAll('*', ' ').trim();
-      buffer.write('MSG:${cleanMsg.length > 60 ? cleanMsg.substring(0, 60) : cleanMsg}*');
+      buffer.write(
+        'MSG:${cleanMsg.length > 60 ? cleanMsg.substring(0, 60) : cleanMsg}*',
+      );
     }
 
     if (variableSymbol != null && variableSymbol.isNotEmpty) {

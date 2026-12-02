@@ -6,7 +6,9 @@ import 'backend_api.dart';
 enum SyncStatus { unknown, online, offline }
 
 /// Whether the last refresh reached the server.
-final syncStatusProvider = StateProvider<SyncStatus>((ref) => SyncStatus.unknown);
+final syncStatusProvider = StateProvider<SyncStatus>(
+  (ref) => SyncStatus.unknown,
+);
 
 /// Keeps [LocalStore] as a copy of everything in the user's groups on the
 /// server. The app reads only from that copy.

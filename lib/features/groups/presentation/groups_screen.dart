@@ -3,8 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../../core/backend/sync_service.dart';
 import '../../../core/config/theme.dart';
 import '../../../core/routing/route_names.dart';
+import '../../../core/storage/local_store.dart';
+import '../../../core/ui/backend_messages.dart';
 import '../../../core/ui/receipt_widgets.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/text_formatter.dart';
@@ -42,6 +45,7 @@ class _GroupsView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final groupsAsync = ref.watch(groupListProvider);
     final profile = ref.watch(profileProvider).valueOrNull;
+    final offline = ref.watch(syncStatusProvider) == SyncStatus.offline;
 
     return Scaffold(
       body: SafeArea(
@@ -52,35 +56,44 @@ class _GroupsView extends ConsumerWidget {
           data: (groups) => Column(
             children: [
               _Header(name: profile?.name ?? ''),
+              if (offline)
+                OfflineNote(
+                  lastSyncedAt: ref.read(localStoreProvider).lastSyncedAt,
+                ),
               Expanded(
-                child: groups.isEmpty
-                    ? const _EmptyState()
-                    : ListView(
-                        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-                        children: [
-                          _TodaySlip(groups: groups),
-                          const SizedBox(height: 26),
-                          SectionTitle(
-                            'Skupiny',
-                            trailing: Text(
-                              TextFormatter.plural(
-                                groups.length,
-                                'skupina',
-                                'skupiny',
-                                'skupin',
-                              ),
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: AppColors.muted,
+                child: RefreshIndicator(
+                  color: AppColors.emerald,
+                  onRefresh: () => ref.read(groupActionsProvider).refresh(),
+                  child: groups.isEmpty
+                      ? const _EmptyState()
+                      : ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+                          children: [
+                            _TodaySlip(groups: groups),
+                            const SizedBox(height: 26),
+                            SectionTitle(
+                              'Skupiny',
+                              trailing: Text(
+                                TextFormatter.plural(
+                                  groups.length,
+                                  'skupina',
+                                  'skupiny',
+                                  'skupin',
+                                ),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.muted,
+                                ),
                               ),
                             ),
-                          ),
-                          for (final group in groups) ...[
-                            _GroupCard(detail: group),
-                            const SizedBox(height: 10),
+                            for (final group in groups) ...[
+                              _GroupCard(detail: group),
+                              const SizedBox(height: 10),
+                            ],
                           ],
-                        ],
-                      ),
+                        ),
+                ),
               ),
               _BottomActions(empty: groups.isEmpty),
             ],
@@ -405,6 +418,7 @@ class _EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final mono = AppFonts.money(size: 14, weight: FontWeight.w400);
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(32, 36, 32, 16),
       children: [
         Transform.rotate(

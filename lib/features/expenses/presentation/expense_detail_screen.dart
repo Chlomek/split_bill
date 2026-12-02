@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/config/theme.dart';
 import '../../../core/routing/route_names.dart';
+import '../../../core/ui/backend_messages.dart';
 import '../../../core/ui/receipt_widgets.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../groups/application/group_providers.dart';
@@ -50,6 +51,8 @@ class ExpenseDetailScreen extends ConsumerWidget {
     final payerIsMe = expense.paidByMemberId == d.me?.id;
     final itemsTotal = items.fold<double>(0, (s, i) => s + i.lineTotal);
     final difference = expense.totalAmount - itemsTotal;
+    final addedBy = _userName(d, expense.createdBy);
+    final editedBy = _userName(d, expense.updatedBy);
 
     return Scaffold(
       body: SafeArea(
@@ -85,6 +88,17 @@ class ExpenseDetailScreen extends ConsumerWidget {
                             color: AppColors.muted,
                           ),
                         ),
+                        if (addedBy != null || editedBy != null)
+                          Text(
+                            [
+                              if (addedBy != null) 'Přidal(a) $addedBy',
+                              if (editedBy != null) 'Upravil(a) $editedBy',
+                            ].join(' · '),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.muted,
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -370,9 +384,23 @@ class ExpenseDetailScreen extends ConsumerWidget {
     );
     if (confirmed != true || !context.mounted) return;
     final router = GoRouter.of(context);
-    await ref.read(groupActionsProvider).deleteExpense(expense.id);
-    router.pop();
+    final ok = await runOnline(
+      context,
+      () => ref
+          .read(groupActionsProvider)
+          .deleteExpense(expense.id, expectedUpdatedAt: expense.updatedAt),
+    );
+    if (ok) router.pop();
   }
+}
+
+/// The name of the member [userId] is linked to in this group, "ty" for
+/// the current user, null when unknown (an old expense made on one phone).
+String? _userName(GroupDetail d, String? userId) {
+  if (userId == null) return null;
+  if (d.me?.userId == userId) return 'ty';
+  final member = d.members.where((m) => m.userId == userId).firstOrNull;
+  return member == null ? null : displayName(d, member.id);
 }
 
 class _ItemLine extends StatelessWidget {

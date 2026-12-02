@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/config/theme.dart';
+import '../../../core/ui/backend_messages.dart';
 import '../../../core/ui/receipt_widgets.dart';
 import '../../../core/utils/iban_validator.dart';
 import '../../groups/application/group_providers.dart';
@@ -46,8 +47,16 @@ class _ProfileSheetState extends ConsumerState<_ProfileSheet> {
     final name = _name.text.trim();
     if (name.isEmpty) return;
     setState(() => _saving = true);
-    await ref.read(groupActionsProvider).saveProfile(name: name);
-    if (mounted) Navigator.of(context).pop();
+    final ok = await runOnline(
+      context,
+      () => ref.read(groupActionsProvider).saveProfile(name: name),
+    );
+    if (!mounted) return;
+    if (ok) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() => _saving = false);
+    }
   }
 
   @override

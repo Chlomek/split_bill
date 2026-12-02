@@ -31,7 +31,9 @@ class DebtSimplifier {
       final debtor = debtors[dIndex];
       final creditor = creditors[cIndex];
 
-      final minAmount = debtor.value < creditor.value ? debtor.value : creditor.value;
+      final minAmount = debtor.value < creditor.value
+          ? debtor.value
+          : creditor.value;
       final roundedMin = double.parse(minAmount.toStringAsFixed(2));
 
       if (roundedMin > 0.01) {

@@ -62,7 +62,8 @@ class SplitCalculator {
     final base = (total / ids.length).floor();
     final remainder = total - base * ids.length;
     return {
-      for (var i = 0; i < ids.length; i++) ids[i]: base + (i < remainder ? 1 : 0),
+      for (var i = 0; i < ids.length; i++)
+        ids[i]: base + (i < remainder ? 1 : 0),
     };
   }
 

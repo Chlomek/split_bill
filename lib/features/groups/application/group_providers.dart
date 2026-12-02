@@ -1,5 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+import '../../../core/backend/sync_service.dart';
+import '../../../core/storage/local_store.dart';
+import '../../../core/sync/outbox.dart';
 import '../../../core/utils/balance_calculator.dart';
 import '../../../core/utils/debt_simplifier.dart';
 import '../../auth/data/profile_repository.dart';
@@ -43,6 +46,18 @@ class GroupDetail {
   /// The membership of the current user in this group, if any.
   final GroupMember? me;
 
+  /// Expenses and settlements on this phone that the server doesn't have
+  /// yet ("Čeká na uložení"). They are counted in [balances].
+  final Set<String> pendingIds;
+
+  /// Expenses and settlements the server refused, with the message to show.
+  /// Also counted, until the user retries or discards them.
+  final Map<String, String> failedIds;
+
+  /// The last refresh couldn't reach the server; data is from [lastSyncedAt].
+  final bool offline;
+  final DateTime? lastSyncedAt;
+
   const GroupDetail({
     required this.group,
     required this.members,
@@ -53,7 +68,15 @@ class GroupDetail {
     required this.balances,
     required this.debts,
     required this.me,
+    this.pendingIds = const {},
+    this.failedIds = const {},
+    this.offline = false,
+    this.lastSyncedAt,
   });
+
+  /// Saved on this phone only, waiting or failed.
+  bool isUnsaved(String id) =>
+      pendingIds.contains(id) || failedIds.containsKey(id);
 
   double get totalSpent => expenses.fold(0.0, (sum, e) => sum + e.totalAmount);
 
@@ -120,6 +143,39 @@ final groupDetailProvider = FutureProvider.family<GroupDetail?, String>((
       .getSettlements(groupId);
   final profile = await ref.watch(profileProvider.future);
 
+  // Add what this phone hasn't got onto the server yet. An entry whose
+  // expense is already in the copy from the server is counted only once.
+  ref.watch(outboxEntriesProvider);
+  final pendingIds = <String>{};
+  final failedIds = <String, String>{};
+  final knownIds = {
+    ...expenses.map((e) => e.id),
+    ...settlements.map((s) => s.id),
+  };
+  for (final entry in ref.read(outboxProvider).entries) {
+    if (entry.groupId != groupId || knownIds.contains(entry.id)) continue;
+    if (entry.state == OutboxState.failed) {
+      failedIds[entry.id] = entry.error ?? 'Nepodařilo se uložit';
+    } else {
+      pendingIds.add(entry.id);
+    }
+    final p = entry.payload;
+    switch (entry.kind) {
+      case OutboxKind.expense:
+        expenses.add(Expense.fromJson(_json(p['expense'])));
+        splits.addAll([
+          for (final s in p['splits'] as List? ?? const [])
+            ExpenseSplit.fromJson(_json(s)),
+        ]);
+        items.addAll([
+          for (final i in p['items'] as List? ?? const [])
+            ExpenseItem.fromJson(_json(i)),
+        ]);
+      case OutboxKind.settlement:
+        settlements.add(Settlement.fromJson(_json(p['settlement'])));
+    }
+  }
+
   final balances = BalanceCalculator.netBalances(
     memberIds: members.map((m) => m.id),
     expenses: expenses,
@@ -144,7 +200,21 @@ final groupDetailProvider = FutureProvider.family<GroupDetail?, String>((
     balances: balances,
     debts: DebtSimplifier.simplifyDebts(balances),
     me: me,
+    pendingIds: pendingIds,
+    failedIds: failedIds,
+    offline: ref.watch(syncStatusProvider) == SyncStatus.offline,
+    lastSyncedAt: ref.read(localStoreProvider).lastSyncedAt,
   );
+});
+
+Map<String, dynamic> _json(Object? value) =>
+    Map<String, dynamic>.from(value as Map);
+
+/// Rebuilds the group views whenever the outbox changes.
+final outboxEntriesProvider = StreamProvider<List<OutboxEntry>>((ref) async* {
+  final outbox = ref.watch(outboxProvider);
+  yield outbox.entries;
+  yield* outbox.changes;
 });
 
 /// All groups, newest activity first, for the home screen.
@@ -244,6 +314,7 @@ class GroupActions {
     DateTime? createdAt,
     String? source,
     List<ExpenseItem> Function(String expenseId)? items,
+    DateTime? expectedUpdatedAt,
   }) async {
     final expense = Expense(
       id: expenseId ?? _uuid.v4(),
@@ -263,18 +334,51 @@ class GroupActions {
           amountOwed: entry.value,
         ),
     ];
-    await _ref
-        .read(expenseRepositoryProvider)
-        .saveExpense(
-          expense,
-          splits,
-          items: items?.call(expense.id) ?? const [],
-        );
+    final lines = items?.call(expense.id) ?? const <ExpenseItem>[];
+    if (expenseId == null) {
+      // New: goes through the outbox, so it survives having no signal.
+      await _ref
+          .read(outboxProvider)
+          .add(
+            OutboxEntry(
+              id: expense.id,
+              groupId: groupId,
+              kind: OutboxKind.expense,
+              payload: {
+                'expense': expense.toJson(),
+                'items': [for (final i in lines) i.toJson()],
+                'splits': [for (final s in splits) s.toJson()],
+              },
+            ),
+          );
+    } else {
+      // Edit: needs the server, which refuses it if someone changed the
+      // expense since [expectedUpdatedAt].
+      await _ref
+          .read(expenseRepositoryProvider)
+          .saveExpense(
+            expense,
+            splits,
+            items: lines,
+            expectedUpdatedAt: expectedUpdatedAt,
+          );
+    }
     _refresh();
   }
 
-  Future<void> deleteExpense(String expenseId) async {
-    await _ref.read(expenseRepositoryProvider).deleteExpense(expenseId);
+  Future<void> deleteExpense(
+    String expenseId, {
+    DateTime? expectedUpdatedAt,
+  }) async {
+    final outbox = _ref.read(outboxProvider);
+    if (outbox.entries.any((e) => e.id == expenseId)) {
+      // Never reached the server: just drop it from this phone.
+      await outbox.discard(expenseId);
+    } else {
+      await _ref
+          .read(expenseRepositoryProvider)
+          .deleteExpense(expenseId, expectedUpdatedAt: expectedUpdatedAt);
+    }
     _refresh();
   }
 
@@ -293,15 +397,53 @@ class GroupActions {
       amount: amount,
       createdAt: DateTime.now(),
     );
-    await _ref.read(settlementRepositoryProvider).addSettlement(settlement);
+    await _ref
+        .read(outboxProvider)
+        .add(
+          OutboxEntry(
+            id: settlement.id,
+            groupId: groupId,
+            kind: OutboxKind.settlement,
+            payload: {'settlement': settlement.toJson()},
+          ),
+        );
     _refresh();
     return settlement;
   }
 
   Future<void> deleteSettlement(String settlementId) async {
-    await _ref
-        .read(settlementRepositoryProvider)
-        .deleteSettlement(settlementId);
+    final outbox = _ref.read(outboxProvider);
+    if (outbox.entries.any((e) => e.id == settlementId)) {
+      await outbox.discard(settlementId);
+    } else {
+      await _ref
+          .read(settlementRepositoryProvider)
+          .deleteSettlement(settlementId);
+    }
+    _refresh();
+  }
+
+  /// Sends a failed entry again ("Zkusit znovu").
+  Future<void> retryUnsaved(String id) async {
+    await _ref.read(outboxProvider).retry(id);
+    _refresh();
+  }
+
+  /// Drops a failed entry from this phone ("Zahodit").
+  Future<void> discardUnsaved(String id) async {
+    await _ref.read(outboxProvider).discard(id);
+    _refresh();
+  }
+
+  /// Sends what's waiting and fetches the latest data. Offline is not an
+  /// error: the views say so and keep showing the copy.
+  Future<void> refresh() async {
+    try {
+      await _ref.read(outboxProvider).flush();
+      await _ref.read(syncServiceProvider).refresh();
+    } on Exception {
+      // Shown through syncStatusProvider.
+    }
     _refresh();
   }
 }

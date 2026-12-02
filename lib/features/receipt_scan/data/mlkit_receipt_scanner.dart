@@ -35,8 +35,9 @@ class MlKitReceiptScanner implements ReceiptScannerService {
 
     try {
       final inputImage = InputImage.fromFile(imageFile);
-      final RecognizedText recognizedText =
-          await textRecognizer.processImage(inputImage);
+      final RecognizedText recognizedText = await textRecognizer.processImage(
+        inputImage,
+      );
 
       final List<ScannedReceiptItem> parsedItems = [];
       double? detectedTotal;
@@ -57,8 +58,9 @@ class MlKitReceiptScanner implements ReceiptScannerService {
           if (totalKeywordRegex.hasMatch(text)) {
             final match = priceRegex.firstMatch(text);
             if (match != null) {
-              final parsedVal =
-                  double.tryParse(match.group(1)!.replaceAll(',', '.'));
+              final parsedVal = double.tryParse(
+                match.group(1)!.replaceAll(',', '.'),
+              );
               if (parsedVal != null) {
                 detectedTotal = parsedVal;
                 continue;
@@ -81,11 +83,7 @@ class MlKitReceiptScanner implements ReceiptScannerService {
 
               if (itemName.isNotEmpty && itemName.length > 1) {
                 parsedItems.add(
-                  ScannedReceiptItem(
-                    name: itemName,
-                    price: price,
-                    quantity: 1,
-                  ),
+                  ScannedReceiptItem(name: itemName, price: price, quantity: 1),
                 );
               }
             }

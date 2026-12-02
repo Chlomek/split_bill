@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/config/theme.dart';
 import '../../../core/routing/route_names.dart';
 import '../../../core/services/export_service.dart';
+import '../../../core/ui/backend_messages.dart';
 import '../../../core/ui/receipt_widgets.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/text_formatter.dart';
@@ -73,6 +74,13 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
       '${debt.fromMemberId}>${debt.toMemberId}';
 
   @override
+  void initState() {
+    super.initState();
+    // Opening a group fetches what the others added since.
+    Future.microtask(() => ref.read(groupActionsProvider).refresh());
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
@@ -80,16 +88,22 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
         child: Column(
           children: [
             _header(context),
+            if (d.offline) OfflineNote(lastSyncedAt: d.lastSyncedAt),
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-                children: [
-                  _settlementSlip(context),
-                  const SizedBox(height: 24),
-                  _members(context),
-                  const SizedBox(height: 24),
-                  _history(context),
-                ],
+              child: RefreshIndicator(
+                color: AppColors.emerald,
+                onRefresh: () => ref.read(groupActionsProvider).refresh(),
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                  children: [
+                    _settlementSlip(context),
+                    const SizedBox(height: 24),
+                    _members(context),
+                    const SizedBox(height: 24),
+                    _history(context),
+                  ],
+                ),
               ),
             ),
           ],
@@ -418,16 +432,21 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
       toMemberId: debt.toMemberId,
       amount: debt.amount,
     );
+    Future<void> undo() async {
+      try {
+        await actions.deleteSettlement(settlement.id);
+      } on Exception catch (e) {
+        messenger.showSnackBar(SnackBar(content: Text(backendErrorMessage(e))));
+      }
+    }
+
     messenger.showSnackBar(
       SnackBar(
         content: Text(
           '${d.memberName(debt.fromMemberId)} · '
           '${CurrencyFormatter.compact(debt.amount)} označeno jako zaplacené',
         ),
-        action: SnackBarAction(
-          label: 'Zpět',
-          onPressed: () => actions.deleteSettlement(settlement.id),
-        ),
+        action: SnackBarAction(label: 'Zpět', onPressed: undo),
       ),
     );
   }
@@ -599,8 +618,11 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
       hint: 'Jméno, třeba Honza',
       confirmLabel: 'Přidat',
     );
-    if (name == null) return;
-    await ref.read(groupActionsProvider).addVirtualMember(_groupId, name);
+    if (name == null || !context.mounted) return;
+    await runOnline(
+      context,
+      () => ref.read(groupActionsProvider).addVirtualMember(_groupId, name),
+    );
   }
 
   // ---------------------------------------------------------------------
@@ -668,8 +690,11 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
     required String meta,
     required String amount,
     required VoidCallback onTap,
+    required String id,
     bool muted = false,
   }) {
+    final pending = d.pendingIds.contains(id);
+    final failed = d.failedIds[id];
     return Material(
       color: muted ? AppColors.doneFill : AppColors.slip,
       shape: RoundedRectangleBorder(
@@ -704,6 +729,29 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
                         color: AppColors.muted,
                       ),
                     ),
+                    if (pending)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 4),
+                        child: Row(
+                          children: [
+                            Icon(
+                              LucideIcons.clock,
+                              size: 12,
+                              color: AppColors.amber,
+                            ),
+                            SizedBox(width: 4),
+                            Text(
+                              'Čeká na uložení',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.amber,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (failed != null) _failedActions(id, failed),
                   ],
                 ),
               ),
@@ -722,11 +770,52 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
     );
   }
 
+  /// A save the server refused: say so, and let the user send it again or
+  /// drop it. Nothing is dropped without asking.
+  Widget _failedActions(String id, String message) {
+    final actions = ref.read(groupActionsProvider);
+    const buttonStyle = TextStyle(fontSize: 13, fontWeight: FontWeight.w600);
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 4,
+        children: [
+          Text(
+            message,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.red,
+            ),
+          ),
+          TextButton(
+            onPressed: () => actions.retryUnsaved(id),
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.emeraldDark,
+              minimumSize: const Size(44, 36),
+            ),
+            child: const Text('Zkusit znovu', style: buttonStyle),
+          ),
+          TextButton(
+            onPressed: () => actions.discardUnsaved(id),
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.red,
+              minimumSize: const Size(44, 36),
+            ),
+            child: const Text('Zahodit', style: buttonStyle),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _expenseRow(BuildContext context, Expense expense) {
     final payer = expense.paidByMemberId == d.me?.id
         ? 'ty'
         : d.memberName(expense.paidByMemberId);
     return _historyTile(
+      id: expense.id,
       title: expense.title,
       meta: 'Platil(a): $payer · ${TextFormatter.dateTime(expense.createdAt)}',
       amount: CurrencyFormatter.compact(expense.totalAmount),
@@ -736,6 +825,7 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
 
   Widget _settlementRow(BuildContext context, Settlement settlement) {
     return _historyTile(
+      id: settlement.id,
       title:
           '${displayName(d, settlement.fromMemberId)} → '
           '${displayName(d, settlement.toMemberId)}',
@@ -761,8 +851,11 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
           'odebere a dluh se vrátí do přehledu.',
       confirmLabel: 'Smazat',
     );
-    if (confirmed) {
-      await ref.read(groupActionsProvider).deleteSettlement(settlement.id);
+    if (confirmed && context.mounted) {
+      await runOnline(
+        context,
+        () => ref.read(groupActionsProvider).deleteSettlement(settlement.id),
+      );
     }
   }
 
@@ -855,8 +948,11 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
           initialValue: d.group.name,
           confirmLabel: 'Uložit',
         );
-        if (name != null) {
-          await ref.read(groupActionsProvider).renameGroup(_groupId, name);
+        if (name != null && context.mounted) {
+          await runOnline(
+            context,
+            () => ref.read(groupActionsProvider).renameGroup(_groupId, name),
+          );
         }
       case _GroupMenuAction.delete:
         final confirmed = await _confirm(
@@ -867,9 +963,12 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
               'vyrovnání. Tuto akci nelze vrátit.',
           confirmLabel: 'Smazat',
         );
-        if (!confirmed) return;
-        await ref.read(groupActionsProvider).deleteGroup(_groupId);
-        if (context.mounted) context.go(RouteNames.home);
+        if (!confirmed || !context.mounted) return;
+        final ok = await runOnline(
+          context,
+          () => ref.read(groupActionsProvider).deleteGroup(_groupId),
+        );
+        if (ok && context.mounted) context.go(RouteNames.home);
     }
   }
 

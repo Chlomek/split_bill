@@ -24,11 +24,11 @@ class TierAwareReceiptScanner implements ReceiptScannerService {
     required IsPremiumUserCallback isPremium,
     required GetRemainingAiScansCallback getRemainingAiScans,
     required ConsumeAiScanCallback consumeAiScan,
-  })  : _aiScanner = aiScanner ?? AiReceiptScanner(),
-        _mlKitScanner = mlKitScanner ?? MlKitReceiptScanner(),
-        _isPremium = isPremium,
-        _getRemainingAiScans = getRemainingAiScans,
-        _consumeAiScan = consumeAiScan;
+  }) : _aiScanner = aiScanner ?? AiReceiptScanner(),
+       _mlKitScanner = mlKitScanner ?? MlKitReceiptScanner(),
+       _isPremium = isPremium,
+       _getRemainingAiScans = getRemainingAiScans,
+       _consumeAiScan = consumeAiScan;
 
   @override
   ReceiptScannerType get type => ReceiptScannerType.aiVision;

@@ -21,8 +21,8 @@ class ScannedReceiptItem {
     this.quantity = 1,
     this.discount = 0,
     List<String>? assignedMemberIds,
-  })  : id = id ?? const Uuid().v4(),
-        assignedMemberIds = assignedMemberIds ?? [];
+  }) : id = id ?? const Uuid().v4(),
+       assignedMemberIds = assignedMemberIds ?? [];
 
   ScannedReceiptItem copyWith({
     String? id,
@@ -60,7 +60,8 @@ class ScannedReceiptItem {
       price: ((json['price'] ?? json['amount'] ?? 0) as num).toDouble(),
       quantity: ((json['quantity'] ?? json['qty'] ?? 1) as num).toInt(),
       discount: ((json['discount'] ?? 0) as num).toDouble(),
-      assignedMemberIds: (json['assigned_member_ids'] as List<dynamic>?)
+      assignedMemberIds:
+          (json['assigned_member_ids'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
           [],

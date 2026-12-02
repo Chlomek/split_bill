@@ -34,14 +34,12 @@ class RemoteExpenseRepository extends LocalExpenseRepository {
   );
 
   @override
-  Future<void> deleteExpense(
-    String expenseId, {
-    DateTime? expectedUpdatedAt,
-  }) => writeThenRefresh(
-    _sync,
-    () => _api.rpc('delete_expense', {
-      'p_expense_id': expenseId,
-      'p_expected_updated_at': expectedUpdatedAt?.toUtc().toIso8601String(),
-    }),
-  );
+  Future<void> deleteExpense(String expenseId, {DateTime? expectedUpdatedAt}) =>
+      writeThenRefresh(
+        _sync,
+        () => _api.rpc('delete_expense', {
+          'p_expense_id': expenseId,
+          'p_expected_updated_at': expectedUpdatedAt?.toUtc().toIso8601String(),
+        }),
+      );
 }

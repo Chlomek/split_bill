@@ -6,12 +6,15 @@ abstract class Failure {
   const Failure(this.message, {this.code});
 
   @override
-  String toString() => '$runtimeType: $message${code != null ? ' (code: $code)' : ''}';
+  String toString() =>
+      '$runtimeType: $message${code != null ? ' (code: $code)' : ''}';
 }
 
 /// Generic server or network failure.
 class ServerFailure extends Failure {
-  const ServerFailure([super.message = 'A server error occurred. Please try again.']);
+  const ServerFailure([
+    super.message = 'A server error occurred. Please try again.',
+  ]);
 }
 
 /// OCR or image scanning failure.
@@ -21,7 +24,10 @@ class ScanFailure extends Failure {
 
 /// User exceeded their tier quota (e.g. AI scans or group limit).
 class QuotaExceededFailure extends Failure {
-  const QuotaExceededFailure([super.message = 'Free quota exceeded. Upgrade to Premium for unlimited access.']);
+  const QuotaExceededFailure([
+    super.message =
+        'Free quota exceeded. Upgrade to Premium for unlimited access.',
+  ]);
 }
 
 /// Auth or session failure.

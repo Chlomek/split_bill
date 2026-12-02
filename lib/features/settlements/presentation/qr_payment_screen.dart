@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../core/config/theme.dart';
+import '../../../core/ui/backend_messages.dart';
 import '../../../core/services/qr_image_service.dart';
 import '../../../core/services/qr_payment_service.dart';
 import '../../../core/ui/receipt_widgets.dart';
@@ -544,7 +545,11 @@ class _QrPaymentScreenState extends ConsumerState<QrPaymentScreen> {
   Future<void> _undo() async {
     final recorded = _recorded;
     if (recorded != null) {
-      await ref.read(groupActionsProvider).deleteSettlement(recorded.id);
+      final ok = await runOnline(
+        context,
+        () => ref.read(groupActionsProvider).deleteSettlement(recorded.id),
+      );
+      if (!ok) return;
     }
     if (mounted) {
       setState(() {

@@ -8,6 +8,7 @@ import '../../../core/config/env.dart';
 import '../../../core/config/theme.dart';
 import '../../../core/routing/route_names.dart';
 import '../../../core/services/deep_link_service.dart';
+import '../../../core/ui/backend_messages.dart';
 import '../../../core/ui/receipt_widgets.dart';
 import '../application/group_providers.dart';
 import '../domain/group.dart';
@@ -77,10 +78,17 @@ class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
     if (name.isEmpty || _saving) return;
     if (_draft.text.trim().isNotEmpty) _addMember();
     setState(() => _saving = true);
-    final group = await ref
-        .read(groupActionsProvider)
-        .createGroup(name, type: _type, otherMembers: _members);
-    if (mounted) setState(() => _created = group);
+    Group? group;
+    final ok = await runOnline(context, () async {
+      group = await ref
+          .read(groupActionsProvider)
+          .createGroup(name, type: _type, otherMembers: _members);
+    });
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      if (ok) _created = group;
+    });
   }
 
   @override

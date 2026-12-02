@@ -12,7 +12,7 @@ class AiReceiptScanner implements ReceiptScannerService {
   final SupabaseClient _supabase;
 
   AiReceiptScanner({SupabaseClient? supabase})
-      : _supabase = supabase ?? Supabase.instance.client;
+    : _supabase = supabase ?? Supabase.instance.client;
 
   @override
   ReceiptScannerType get type => ReceiptScannerType.aiVision;
@@ -31,10 +31,7 @@ class AiReceiptScanner implements ReceiptScannerService {
       // Invoke Supabase Edge Function "scan-receipt-ai"
       final response = await _supabase.functions.invoke(
         'scan-receipt-ai',
-        body: {
-          'image': base64Image,
-          'mimeType': 'image/jpeg',
-        },
+        body: {'image': base64Image, 'mimeType': 'image/jpeg'},
       );
 
       if (response.status != 200) {
@@ -47,7 +44,9 @@ class AiReceiptScanner implements ReceiptScannerService {
 
       final rawItems = (data['items'] as List<dynamic>? ?? []);
       final items = rawItems
-          .map((item) => ScannedReceiptItem.fromJson(item as Map<String, dynamic>))
+          .map(
+            (item) => ScannedReceiptItem.fromJson(item as Map<String, dynamic>),
+          )
           .toList();
 
       return ReceiptScanResult(
@@ -62,7 +61,9 @@ class AiReceiptScanner implements ReceiptScannerService {
         isAiProcessed: true,
       );
     } on FunctionException catch (e) {
-      throw ScanFailure('AI Edge Function error: ${e.details ?? e.reasonPhrase ?? e.toString()}');
+      throw ScanFailure(
+        'AI Edge Function error: ${e.details ?? e.reasonPhrase ?? e.toString()}',
+      );
     } catch (e) {
       if (e is Failure) rethrow;
       throw ScanFailure('Failed to process receipt with AI: $e');

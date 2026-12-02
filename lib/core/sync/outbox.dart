@@ -97,7 +97,9 @@ class Outbox {
     if (raw != null) {
       try {
         for (final e in jsonDecode(raw) as List) {
-          _entries.add(OutboxEntry.fromJson(Map<String, dynamic>.from(e as Map)));
+          _entries.add(
+            OutboxEntry.fromJson(Map<String, dynamic>.from(e as Map)),
+          );
         }
       } catch (_) {
         // Unreadable storage: keep the raw text, start with nothing.
@@ -143,7 +145,9 @@ class Outbox {
         _timer = Timer(_backoff(_attempt++), flush);
         break;
       } on Exception {
-        _replace(entry.copyWith(state: OutboxState.failed, error: failedMessage));
+        _replace(
+          entry.copyWith(state: OutboxState.failed, error: failedMessage),
+        );
       }
       await _persist();
     }

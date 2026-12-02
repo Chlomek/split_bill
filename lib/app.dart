@@ -1,11 +1,43 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/config/theme.dart';
 import 'core/routing/app_router.dart';
+import 'features/groups/application/group_providers.dart';
 
 /// Root application widget configuring routing, theme, and localization.
-class SplitBillApp extends StatelessWidget {
+///
+/// On start and whenever the app comes back to the foreground it sends what
+/// is waiting in the outbox and fetches the latest data from the server.
+class SplitBillApp extends ConsumerStatefulWidget {
   const SplitBillApp({super.key});
+
+  @override
+  ConsumerState<SplitBillApp> createState() => _SplitBillAppState();
+}
+
+class _SplitBillAppState extends ConsumerState<SplitBillApp>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    Future.microtask(_sync);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _sync();
+  }
+
+  /// Offline is not an error here: the views show "Offline".
+  Future<void> _sync() => ref.read(groupActionsProvider).refresh();
 
   @override
   Widget build(BuildContext context) {

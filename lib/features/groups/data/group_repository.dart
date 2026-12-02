@@ -153,7 +153,6 @@ class LocalGroupRepository implements GroupRepository {
     }
     await _store.save();
   }
-
 }
 
 /// Short invite code without look-alike characters (0/O, 1/I).

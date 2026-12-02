@@ -9,6 +9,9 @@ class FakeBackendApi implements BackendApi {
   String? userId;
 
   final List<(String, Map<String, dynamic>)> calls = [];
+
+  /// While true, every call fails with [BackendOffline] (no signal).
+  bool offline = false;
   final Map<String, List<Object?>> _queued = {};
 
   /// Fallback for functions with nothing queued.
@@ -33,6 +36,7 @@ class FakeBackendApi implements BackendApi {
   @override
   Future<dynamic> rpc(String function, Map<String, dynamic> params) async {
     calls.add((function, params));
+    if (offline) throw BackendOffline();
     final queue = _queued[function];
     if (queue != null && queue.isNotEmpty) {
       final next = queue.removeAt(0);

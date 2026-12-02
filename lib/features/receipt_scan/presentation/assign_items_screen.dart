@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/config/theme.dart';
 import '../../../core/routing/route_names.dart';
+import '../../../core/ui/backend_messages.dart';
 import '../../../core/ui/receipt_widgets.dart';
 import '../../../core/utils/assignment_calculator.dart';
 import '../../../core/utils/currency_formatter.dart';
@@ -462,6 +463,37 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
     final lines = _lines.map((l) => l.copy()).toList();
     final assign = Map.of(_assign);
 
+    try {
+      await _saveExpense(shares, lines, assign);
+    } on Exception catch (e) {
+      // Only an edit reaches the server here; a new expense waits in the
+      // outbox and never fails this way.
+      messenger.showSnackBar(SnackBar(content: Text(backendErrorMessage(e))));
+      if (mounted) setState(() => _saving = false);
+      return;
+    }
+
+    final meId = d.me?.id;
+    final othersOwe = shares.entries
+        .where((e) => e.key != _payer)
+        .fold<double>(0, (s, e) => s + e.value);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          _payer == meId && othersOwe > 0
+              ? 'Uloženo. Ostatní ti pošlou ${_kc(othersOwe)}.'
+              : 'Výdaj uložen a dluhy přepočítány.',
+        ),
+      ),
+    );
+    router.go(RouteNames.groupDetail(widget.groupId));
+  }
+
+  Future<void> _saveExpense(
+    Map<String, double> shares,
+    List<_Line> lines,
+    Map<String, LineAssignment> assign,
+  ) async {
     await ref
         .read(groupActionsProvider)
         .addExpense(
@@ -471,6 +503,7 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
           shares: shares,
           expenseId: _editing?.id,
           createdAt: _editing?.createdAt,
+          expectedUpdatedAt: _editing?.updatedAt,
           source: _source,
           items: (expenseId) => [
             for (final l in lines)
@@ -487,21 +520,6 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
               ),
           ],
         );
-
-    final meId = d.me?.id;
-    final othersOwe = shares.entries
-        .where((e) => e.key != _payer)
-        .fold<double>(0, (s, e) => s + e.value);
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          _payer == meId && othersOwe > 0
-              ? 'Uloženo. Ostatní ti pošlou ${_kc(othersOwe)}.'
-              : 'Výdaj uložen a dluhy přepočítány.',
-        ),
-      ),
-    );
-    router.go(RouteNames.groupDetail(widget.groupId));
   }
 
   void _askLeave() => setState(() {
