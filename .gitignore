@@ -62,3 +62,10 @@ android/local.properties
 **/fastlane/screenshots
 **/fastlane/test_output
 
+
+# Supabase CLI local state
+supabase/.temp/
+supabase/.branches/
+
+# Plan execution scratch
+.superpowers/
