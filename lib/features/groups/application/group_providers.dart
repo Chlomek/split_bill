@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/backend/sync_service.dart';
 import '../../../core/storage/local_store.dart';
+import '../../../core/backend/backend_api.dart';
+import '../../../core/sync/migration_service.dart';
 import '../../../core/sync/outbox.dart';
 import '../../../core/utils/balance_calculator.dart';
 import '../../../core/utils/debt_simplifier.dart';
@@ -154,9 +156,11 @@ final groupDetailProvider = FutureProvider.family<GroupDetail?, String>((
   };
   for (final entry in ref.read(outboxProvider).entries) {
     if (entry.groupId != groupId || knownIds.contains(entry.id)) continue;
+    // A sent one is on the server already: counted, without a badge,
+    // until the copy on the phone has it.
     if (entry.state == OutboxState.failed) {
       failedIds[entry.id] = entry.error ?? 'Nepodařilo se uložit';
-    } else {
+    } else if (entry.state == OutboxState.waiting) {
       pendingIds.add(entry.id);
     }
     final p = entry.payload;
@@ -335,8 +339,9 @@ class GroupActions {
         ),
     ];
     final lines = items?.call(expense.id) ?? const <ExpenseItem>[];
-    if (expenseId == null) {
-      // New: goes through the outbox, so it survives having no signal.
+    if (expenseId == null || _unsent(expenseId) != null) {
+      // New, or not on the server yet: goes through the outbox (replacing
+      // what was waiting), so it survives having no signal.
       await _ref
           .read(outboxProvider)
           .add(
@@ -353,15 +358,18 @@ class GroupActions {
           );
     } else {
       // Edit: needs the server, which refuses it if someone changed the
-      // expense since [expectedUpdatedAt].
-      await _ref
-          .read(expenseRepositoryProvider)
-          .saveExpense(
-            expense,
-            splits,
-            items: lines,
-            expectedUpdatedAt: expectedUpdatedAt,
-          );
+      // expense since the version this phone saw.
+      final expected = await _serverVersion(expenseId, expectedUpdatedAt);
+      await _onConflictReload(
+        () => _ref
+            .read(expenseRepositoryProvider)
+            .saveExpense(
+              expense,
+              splits,
+              items: lines,
+              expectedUpdatedAt: expected,
+            ),
+      );
     }
     _refresh();
   }
@@ -370,16 +378,58 @@ class GroupActions {
     String expenseId, {
     DateTime? expectedUpdatedAt,
   }) async {
-    final outbox = _ref.read(outboxProvider);
-    if (outbox.entries.any((e) => e.id == expenseId)) {
+    if (_unsent(expenseId) != null) {
       // Never reached the server: just drop it from this phone.
-      await outbox.discard(expenseId);
+      await _ref.read(outboxProvider).discard(expenseId);
     } else {
-      await _ref
-          .read(expenseRepositoryProvider)
-          .deleteExpense(expenseId, expectedUpdatedAt: expectedUpdatedAt);
+      final expected = await _serverVersion(expenseId, expectedUpdatedAt);
+      await _onConflictReload(
+        () => _ref
+            .read(expenseRepositoryProvider)
+            .deleteExpense(expenseId, expectedUpdatedAt: expected),
+      );
     }
     _refresh();
+  }
+
+  /// The outbox entry for [id] that the server doesn't have yet.
+  OutboxEntry? _unsent(String id) => _ref
+      .read(outboxProvider)
+      .entries
+      .where((e) => e.id == id && e.state != OutboxState.sent)
+      .firstOrNull;
+
+  /// The server's version of an expense, for an edit or delete. An edit
+  /// without one would be taken as a repeated create and do nothing, so
+  /// when the phone doesn't know it (just sent, or uploaded from the old
+  /// version) it is fetched first.
+  Future<DateTime> _serverVersion(String expenseId, DateTime? known) async {
+    if (known != null) return known;
+    await _ref.read(syncServiceProvider).refresh();
+    final version = _ref
+        .read(localStoreProvider)
+        .expenses
+        .where((e) => e.id == expenseId)
+        .firstOrNull
+        ?.updatedAt;
+    if (version == null) throw BackendConflict();
+    return version;
+  }
+
+  /// On a conflict, fetch the latest copy before telling the user, so the
+  /// next try works from it.
+  Future<void> _onConflictReload(Future<void> Function() write) async {
+    try {
+      await write();
+    } on BackendConflict {
+      try {
+        await _ref.read(syncServiceProvider).refresh();
+      } on Exception {
+        // Shown as offline; the message about the conflict still stands.
+      }
+      _refresh();
+      rethrow;
+    }
   }
 
   /// Records that [fromMemberId] paid [amount] to [toMemberId].
@@ -412,9 +462,8 @@ class GroupActions {
   }
 
   Future<void> deleteSettlement(String settlementId) async {
-    final outbox = _ref.read(outboxProvider);
-    if (outbox.entries.any((e) => e.id == settlementId)) {
-      await outbox.discard(settlementId);
+    if (_unsent(settlementId) != null) {
+      await _ref.read(outboxProvider).discard(settlementId);
     } else {
       await _ref
           .read(settlementRepositoryProvider)
@@ -439,6 +488,9 @@ class GroupActions {
   /// error: the views say so and keep showing the copy.
   Future<void> refresh() async {
     try {
+      if (await _ref.read(migrationServiceProvider).ensureIdentity()) {
+        _ref.invalidate(profileProvider);
+      }
       await _ref.read(outboxProvider).flush();
       await _ref.read(syncServiceProvider).refresh();
     } on Exception {

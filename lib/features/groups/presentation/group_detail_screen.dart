@@ -35,6 +35,8 @@ class GroupDetailScreen extends ConsumerWidget {
     final detailAsync = ref.watch(groupDetailProvider(groupId));
 
     return detailAsync.when(
+      // Keep showing the data while it reloads (after every save).
+      skipLoadingOnReload: true,
       loading: () =>
           const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (error, _) => Scaffold(

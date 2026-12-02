@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -25,7 +26,7 @@ class SupabaseBackendApi implements BackendApi {
   Future<String> ensureSignedIn() async {
     final existing = userId;
     if (existing != null) return existing;
-    final response = await _guard(
+    final response = await guard(
       () => _client.auth.signInAnonymously().timeout(callTimeout),
     );
     return response.user!.id;
@@ -33,13 +34,19 @@ class SupabaseBackendApi implements BackendApi {
 
   @override
   Future<dynamic> rpc(String function, Map<String, dynamic> params) =>
-      _guard(() => _client.rpc(function, params: params).timeout(callTimeout));
+      guard(() => _client.rpc(function, params: params).timeout(callTimeout));
 
-  /// Turns client errors into the app's three kinds.
-  static Future<T> _guard<T>(Future<T> Function() call) async {
+  /// Turns client errors into the app's three kinds. Anything temporary
+  /// (no signal, a shop Wi-Fi login page, an overloaded server, an expired
+  /// token) is "offline", so the outbox keeps waiting instead of marking a
+  /// receipt as failed.
+  @visibleForTesting
+  static Future<T> guard<T>(Future<T> Function() call) async {
     try {
       return await call();
-    } on SocketException {
+    } on IOException {
+      throw BackendOffline();
+    } on FormatException {
       throw BackendOffline();
     } on TimeoutException {
       throw BackendOffline();
@@ -49,9 +56,19 @@ class SupabaseBackendApi implements BackendApi {
       throw BackendOffline();
     } on PostgrestException catch (e) {
       if (e.code == 'SB409') throw BackendConflict();
+      if (_temporary(e.code)) throw BackendOffline();
       throw BackendRejected(e.code ?? '', e.message);
     } on AuthException catch (e) {
       throw BackendRejected(e.code ?? 'auth', e.message);
     }
+  }
+
+  /// No code (not our database answering), an HTTP 5xx or 429, or a JWT
+  /// problem (PGRST3xx, fixed by the next token refresh).
+  static bool _temporary(String? code) {
+    if (code == null || code.isEmpty || code.startsWith('PGRST3')) return true;
+    final status = int.tryParse(code);
+    // HTTP statuses only: SQLSTATEs such as 23505 are real refusals.
+    return status != null && ((status >= 500 && status < 600) || status == 429);
   }
 }

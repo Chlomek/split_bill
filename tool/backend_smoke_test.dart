@@ -150,9 +150,9 @@ Future<void> main() async {
 
     await check('direct_insert_blocked', () async {
       try {
-        await a.from('expenses').insert(
-          _expense(_uuid.v4(), groupId, aliceMemberId),
-        );
+        await a
+            .from('expenses')
+            .insert(_expense(_uuid.v4(), groupId, aliceMemberId));
       } on PostgrestException {
         return;
       }
@@ -160,7 +160,10 @@ Future<void> main() async {
     });
 
     final expenseId = _uuid.v4();
-    Map<String, Object?> saveParams(String? expected, {double total = 120.5}) => {
+    Map<String, Object?> saveParams(
+      String? expected, {
+      double total = 120.5,
+    }) => {
       'p_expense': {
         ..._expense(expenseId, groupId, aliceMemberId),
         'total_amount': total,
@@ -203,7 +206,10 @@ Future<void> main() async {
         (e) => e['id'] == expenseId,
       );
       expectThat((edited['total_amount'] as num) == 99, 'edit not applied');
-      expectThat(edited['updated_by'] == a.auth.currentUser!.id, 'no updated_by');
+      expectThat(
+        edited['updated_by'] == a.auth.currentUser!.id,
+        'no updated_by',
+      );
       final revisions = await a.rpc(
         'expense_revision_count',
         params: {'p_expense_id': expenseId},
@@ -288,6 +294,95 @@ Future<void> main() async {
         'SB404',
         () => b.rpc('preview_invite', params: {'p_code': 'ZZZZZZZZ'}),
       );
+    });
+
+    await check('import_cannot_touch_shared_group', () async {
+      // Bob is a member by now. A friend's expense, then Bob "imports" the
+      // shared group with an extra split on it.
+      final bobGroups = ((await _myData(b))['groups'] as List).map(
+        (g) => g['id'],
+      );
+      expectThat(bobGroups.contains(groupId), 'Bob is not a member');
+      final friendsExpense = _uuid.v4();
+      await a.rpc(
+        'save_expense',
+        params: {
+          'p_expense': _expense(friendsExpense, groupId, aliceMemberId),
+          'p_items': const [],
+          'p_splits': [
+            {
+              'id': _uuid.v4(),
+              'member_id': aliceMemberId,
+              'amount_owed': 120.5,
+            },
+          ],
+          'p_expected_updated_at': null,
+        },
+      );
+      await b.rpc(
+        'import_local_data',
+        params: {
+          'p_data': {
+            'groups': [
+              {'id': groupId, 'name': 'Smoke test', 'invite_code': code},
+            ],
+            'expense_splits': [
+              {
+                'id': _uuid.v4(),
+                'expense_id': friendsExpense,
+                'member_id': aliceMemberId,
+                'amount_owed': 500,
+              },
+            ],
+          },
+        },
+      );
+      final splits = ((await _myData(a))['expense_splits'] as List).where(
+        (s) => s['expense_id'] == friendsExpense,
+      );
+      expectThat(
+        splits.length == 1,
+        'import added ${splits.length - 1} split(s)',
+      );
+    });
+
+    await check('import_cannot_point_into_other_groups', () async {
+      // Cyril's own new group, with an expense paid by Alice's member.
+      final ownGroup = _uuid.v4();
+      final ownMember = _uuid.v4();
+      await c.rpc(
+        'import_local_data',
+        params: {
+          'p_data': {
+            'groups': [
+              {
+                'id': ownGroup,
+                'name': 'Moje',
+                'invite_code': _inviteCode(),
+                'created_by_member_id': ownMember,
+              },
+            ],
+            'members': [
+              {
+                'id': ownMember,
+                'group_id': ownGroup,
+                'user_id': c.auth.currentUser!.id,
+                'display_name': 'Cyril',
+              },
+            ],
+            'expenses': [_expense(_uuid.v4(), ownGroup, aliceMemberId)],
+          },
+        },
+      );
+      final data = await _myData(c);
+      try {
+        expectThat(
+          (data['expenses'] as List).isEmpty,
+          'imported an expense paid by another group\'s member',
+        );
+      } finally {
+        await c.rpc('delete_group', params: {'p_group_id': ownGroup});
+      }
     });
 
     await check('only_creator_deletes', () async {

@@ -10,7 +10,10 @@ import '../storage/local_store.dart';
 
 enum OutboxKind { expense, settlement }
 
-enum OutboxState { waiting, failed }
+/// waiting: not on the server yet. failed: the server refused it.
+/// sent: on the server, but the copy on the phone hasn't fetched it yet, so
+/// it is still shown and counted from here.
+enum OutboxState { waiting, failed, sent }
 
 /// A new expense or settlement not yet confirmed by the server.
 class OutboxEntry {
@@ -83,6 +86,9 @@ class Outbox {
   final StreamController<List<OutboxEntry>> _changes =
       StreamController.broadcast();
   Future<void>? _flushing;
+
+  /// Something was added or retried while a flush was running.
+  bool _dirty = false;
   Timer? _timer;
   int _attempt = 0;
 
@@ -126,23 +132,32 @@ class Outbox {
     await flush();
   }
 
-  /// Sends waiting entries in order. Only one flush runs at a time.
+  /// Sends waiting entries in order. Only one flush runs at a time; one
+  /// asked for while another runs makes that one go round again, so an
+  /// entry added meanwhile is not left waiting.
   Future<void> flush() {
-    return _flushing ??= _flush().whenComplete(() => _flushing = null);
+    _dirty = true;
+    return _flushing ??= _loop().whenComplete(() => _flushing = null);
+  }
+
+  Future<void> _loop() async {
+    while (_dirty) {
+      _dirty = false;
+      await _flush();
+    }
   }
 
   Future<void> _flush() async {
     _timer?.cancel();
-    var sentAny = false;
     for (final entry in List.of(_entries)) {
       if (entry.state != OutboxState.waiting) continue;
       try {
         await _send(entry);
-        _entries.removeWhere((e) => e.id == entry.id);
-        sentAny = true;
+        _replace(entry.copyWith(state: OutboxState.sent));
         _attempt = 0;
       } on BackendOffline {
         _timer = Timer(_backoff(_attempt++), flush);
+        _dirty = false;
         break;
       } on Exception {
         _replace(
@@ -151,13 +166,22 @@ class Outbox {
       }
       await _persist();
     }
-    if (sentAny) {
-      try {
-        await _onSent?.call();
-      } on BackendOffline {
-        // The local copy catches up on the next refresh.
-      }
+    final sent = {
+      for (final e in _entries)
+        if (e.state == OutboxState.sent) e.id,
+    };
+    if (sent.isEmpty) return;
+    try {
+      // This refresh started after the sends, so it brings them.
+      await _onSent?.call();
+    } on Exception {
+      // Saved anyway; they stay shown from here until a refresh succeeds.
+      return;
     }
+    _entries.removeWhere(
+      (e) => sent.contains(e.id) && e.state == OutboxState.sent,
+    );
+    await _persist();
   }
 
   Future<void> _send(OutboxEntry entry) => switch (entry.kind) {

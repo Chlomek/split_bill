@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -24,12 +25,16 @@ void main() {
   late List<Outbox> created;
   var sentCallbacks = 0;
 
+  /// What the refresh after a successful send does; succeeds by default.
+  late Future<void> Function() onSent;
+
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     prefs = await SharedPreferences.getInstance();
     api = FakeBackendApi();
     created = [];
     sentCallbacks = 0;
+    onSent = () async {};
   });
 
   tearDown(() {
@@ -44,7 +49,10 @@ void main() {
       api,
       // Never fire during a test.
       backoff: (_) => const Duration(hours: 1),
-      onSent: () async => sentCallbacks++,
+      onSent: () async {
+        sentCallbacks++;
+        await onSent();
+      },
     );
     created.add(o);
     return o;
@@ -153,6 +161,57 @@ void main() {
     );
 
     expect(api.callsOf('add_settlement').single['p_settlement']['id'], 's1');
+    expect(o.entries, isEmpty);
+  });
+
+  test('a failed refresh after a successful send is not an error', () async {
+    onSent = () async => throw BackendRejected('PGRST', 'bad gateway');
+    final o = outbox();
+
+    await o.add(expenseEntry('e1'));
+
+    expect(api.callsOf('save_expense'), hasLength(1));
+    expect(o.entries.single.state, OutboxState.sent);
+  });
+
+  test('a sent entry stays until a refresh has fetched it', () async {
+    onSent = () async => throw BackendOffline();
+    final o = outbox();
+    await o.add(expenseEntry('e1'));
+    expect(o.entries.single.state, OutboxState.sent);
+
+    // Survives a restart, and is not sent a second time.
+    final restarted = outbox();
+    expect(restarted.entries.single.state, OutboxState.sent);
+    onSent = () async {};
+    await restarted.flush();
+
+    expect(api.callsOf('save_expense'), hasLength(1));
+    expect(restarted.entries, isEmpty);
+  });
+
+  test('an entry added while a send is in flight is sent too', () async {
+    final gate = Completer<void>();
+    var first = true;
+    api.handler = (function, params) {
+      if (first) {
+        first = false;
+        return gate.future;
+      }
+      return null;
+    };
+    final o = outbox();
+    final adding = o.add(expenseEntry('e1'));
+    await Future<void>.delayed(Duration.zero);
+    final second = o.add(expenseEntry('e2'));
+    gate.complete();
+    await adding;
+    await second;
+
+    expect(api.callsOf('save_expense').map((c) => c['p_expense']['id']), [
+      'e1',
+      'e2',
+    ]);
     expect(o.entries, isEmpty);
   });
 

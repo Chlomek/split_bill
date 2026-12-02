@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:uuid/uuid.dart';
+import '../../../core/backend/backend_api.dart';
 import '../../../core/config/theme.dart';
 import '../../../core/routing/route_names.dart';
 import '../../../core/ui/backend_messages.dart';
@@ -469,7 +470,12 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
       // Only an edit reaches the server here; a new expense waits in the
       // outbox and never fails this way.
       messenger.showSnackBar(SnackBar(content: Text(backendErrorMessage(e))));
-      if (mounted) setState(() => _saving = false);
+      if (e is BackendConflict) {
+        // This copy is out of date; the group now shows the latest one.
+        router.go(RouteNames.groupDetail(widget.groupId));
+      } else if (mounted) {
+        setState(() => _saving = false);
+      }
       return;
     }
 

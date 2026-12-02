@@ -7,6 +7,8 @@ import 'package:split_bill/core/storage/local_store.dart';
 import 'package:split_bill/core/sync/outbox.dart';
 import 'package:split_bill/core/ui/backend_messages.dart';
 import 'package:split_bill/features/groups/application/group_providers.dart';
+import 'package:split_bill/features/auth/domain/user_profile.dart';
+import 'package:split_bill/features/expenses/domain/expense.dart';
 
 import '../fakes/in_memory_backend.dart';
 
@@ -125,6 +127,128 @@ void main() {
     final d = await detail();
     expect(d.failedIds, {id: 'Nepodařilo se uložit'});
     expect(d.pendingIds, isEmpty);
+  });
+
+  Future<Expense> addOnline() async {
+    await container
+        .read(groupActionsProvider)
+        .addExpense(
+          groupId: groupId,
+          title: 'Albert',
+          paidByMemberId: me,
+          shares: {me: 60, friend: 40},
+        );
+    return (await detail()).expenses.single;
+  }
+
+  Future<void> editTo5050(Expense e, {DateTime? expected}) => container
+      .read(groupActionsProvider)
+      .addExpense(
+        groupId: groupId,
+        expenseId: e.id,
+        createdAt: e.createdAt,
+        expectedUpdatedAt: expected,
+        title: 'Albert',
+        paidByMemberId: me,
+        shares: {me: 50, friend: 50},
+      );
+
+  test(
+    'a saved expense stays counted when the refresh after it fails',
+    () async {
+      server.fail('get_my_data', BackendOffline());
+      await container
+          .read(groupActionsProvider)
+          .addExpense(
+            groupId: groupId,
+            title: 'Albert',
+            paidByMemberId: me,
+            shares: {me: 60, friend: 40},
+          );
+      container.invalidate(groupDetailProvider);
+
+      final d = await detail();
+      expect(d.expenses, hasLength(1));
+      expect(d.pendingIds, isEmpty, reason: 'it is on the server');
+      expect(d.balances[me], 40);
+    },
+  );
+
+  test(
+    'editing an expense still waiting to be sent changes what is sent',
+    () async {
+      final id = await addOffline();
+      final waiting = (await detail()).expenses.single;
+
+      await editTo5050(waiting);
+
+      expect(
+        server
+            .callsOf('save_expense')
+            .where((c) => c['p_expected_updated_at'] != null),
+        isEmpty,
+      );
+      final entry = container.read(outboxProvider).entries.single;
+      expect(entry.id, id);
+      expect((entry.payload['splits'] as List).map((s) => s['amount_owed']), [
+        50,
+        50,
+      ]);
+      container.invalidate(groupDetailProvider);
+      expect((await detail()).balances[me], 50);
+    },
+  );
+
+  test(
+    'an edit without a known version fetches it first, never a no-op',
+    () async {
+      final saved = await addOnline();
+
+      await editTo5050(saved); // no expected version known on the phone
+
+      container.invalidate(groupDetailProvider);
+      expect((await detail()).balances[me], 50);
+    },
+  );
+
+  test('a conflict loads the latest copy', () async {
+    final saved = await addOnline();
+    // A friend edits it on their phone.
+    final current = server.expenses.single['updated_at'] as String;
+    await server.rpc('save_expense', {
+      'p_expense': {...server.expenses.single},
+      'p_items': const [],
+      'p_splits': const [],
+      'p_expected_updated_at': current,
+    });
+
+    await expectLater(
+      editTo5050(saved, expected: saved.updatedAt),
+      throwsA(isA<BackendConflict>()),
+    );
+
+    final cached = container.read(localStoreProvider).expenses.single;
+    expect(
+      cached.updatedAt,
+      DateTime.parse(server.expenses.single['updated_at'] as String),
+    );
+  });
+
+  test('a phone signed in as someone else takes the signed-in id', () async {
+    // An upgraded user without groups: the profile kept its old local id.
+    final store = container.read(localStoreProvider);
+    store.profile = UserProfile(
+      id: 'old-local-id',
+      email: '',
+      name: 'Kája',
+      createdAt: DateTime(2026),
+    );
+    await store.save();
+
+    await container.read(groupActionsProvider).refresh();
+
+    expect(store.profile!.id, server.userId);
+    expect((await container.read(profileProvider.future))!.id, server.userId);
   });
 
   test('backendErrorMessage maps each exception to its exact Czech text', () {

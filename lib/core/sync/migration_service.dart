@@ -60,6 +60,22 @@ class MigrationService {
     await _finish(userId, profile);
   }
 
+  /// Makes the profile's id the signed-in user's id. An upgraded user who
+  /// had no groups never goes through [upload], and kept the old local id,
+  /// so the server would not know them. Returns whether the id changed.
+  Future<bool> ensureIdentity() async {
+    final profile = _store.profile;
+    if (profile == null || needsDecision) return false;
+    if (_api.userId == profile.id) return false;
+    final userId = await _api.ensureSignedIn();
+    if (userId == profile.id) return false;
+    final json = profile.toJson();
+    await _renameMe(json);
+    _store.profile = UserProfile.fromJson({...json, 'id': userId});
+    await _store.save();
+    return true;
+  }
+
   Future<void> _renameMe(Map<String, dynamic>? profile) async {
     final name = profile?['name'] as String?;
     if (name != null && name.isNotEmpty) {

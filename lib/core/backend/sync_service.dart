@@ -17,12 +17,19 @@ class SyncService {
   final LocalStore _store;
   final void Function(SyncStatus status)? _onStatus;
 
+  /// Refreshes started and the newest one applied: several may overlap
+  /// (app start, opening a group, after a save), and an older answer must
+  /// not overwrite a newer one that already has a just-saved expense.
+  int _started = 0;
+  int _applied = 0;
+
   SyncService(this._api, this._store, {void Function(SyncStatus)? onStatus})
     : _onStatus = onStatus;
 
   /// Replaces the local copy with the server's data. Rethrows
   /// [BackendOffline], leaving the copy as it was.
   Future<void> refresh() async {
+    final generation = ++_started;
     final dynamic data;
     try {
       data = await _api.rpc('get_my_data', const {});
@@ -30,6 +37,8 @@ class SyncService {
       _onStatus?.call(SyncStatus.offline);
       rethrow;
     }
+    if (generation < _applied) return; // a newer answer is already in
+    _applied = generation;
     _store.replaceAll(Map<String, dynamic>.from(data as Map));
     _store.lastSyncedAt = DateTime.now();
     await _store.save();

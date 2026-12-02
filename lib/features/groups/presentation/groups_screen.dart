@@ -51,6 +51,8 @@ class _GroupsView extends ConsumerWidget {
     return Scaffold(
       body: SafeArea(
         child: groupsAsync.when(
+          // Keep showing the data while it reloads (after every save).
+          skipLoadingOnReload: true,
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (error, _) =>
               Center(child: Text('Nepodařilo se načíst skupiny: $error')),

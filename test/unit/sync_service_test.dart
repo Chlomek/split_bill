@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:split_bill/core/backend/backend_api.dart';
@@ -120,6 +122,22 @@ void main() {
       expect(statuses.last, SyncStatus.offline);
     },
   );
+
+  test('an older refresh that finishes last does not win', () async {
+    final older = Completer<Object?>();
+    var calls = 0;
+    api.handler = (function, params) =>
+        calls++ == 0 ? older.future : snapshot(groupId: 'newer');
+    final service = sync();
+
+    final first = service.refresh(); // started before a save
+    await Future<void>.delayed(Duration.zero);
+    await service.refresh(); // started after it
+    older.complete(snapshot(groupId: 'older'));
+    await first;
+
+    expect(store.groups.map((g) => g.id), ['newer']);
+  });
 
   test('replaceAll drops a group that disappeared from the server', () {
     store.replaceAll(snapshot(groupId: 'g3'));
