@@ -44,9 +44,9 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen>
   /// Why the AI was not used for the last reading, if it wasn't.
   AiFallbackReason? _aiProblem;
 
-  /// The last photo, kept until the screen closes so the AI can be retried
-  /// without taking it again.
-  File? _photo;
+  /// The last photos (one receipt, possibly in parts), kept until the screen
+  /// closes so the AI can be retried without taking them again.
+  List<File> _photos = const [];
 
   /// Bumped on every new attempt so a cancelled one is ignored.
   int _attempt = 0;
@@ -60,23 +60,25 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen>
   @override
   void dispose() {
     _sweep.dispose();
-    _discardPhoto();
+    _discardPhotos();
     super.dispose();
   }
 
-  /// The photo is only needed for reading; don't keep it around.
-  void _discardPhoto() {
-    final photo = _photo;
-    _photo = null;
-    try {
-      if (photo != null && photo.existsSync()) photo.deleteSync();
-    } catch (_) {}
+  /// The photos are only needed for reading; don't keep them around.
+  void _discardPhotos() {
+    final photos = _photos;
+    _photos = const [];
+    for (final photo in photos) {
+      try {
+        if (photo.existsSync()) photo.deleteSync();
+      } catch (_) {}
+    }
   }
 
   Future<void> _retryAi() async {
-    final photo = _photo;
-    if (photo == null) return _fromCamera();
-    await _read(photo, ++_attempt);
+    final photos = _photos;
+    if (photos.isEmpty) return _fromCamera();
+    await _read(photos, ++_attempt);
   }
 
   Future<void> _fromCamera() async {
@@ -98,30 +100,30 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen>
       context.pop();
       return;
     }
-    await _read(files.first, attempt);
+    await _read(files, attempt);
   }
 
   Future<void> _fromGallery() async {
     final attempt = ++_attempt;
-    File? file;
+    var files = <File>[];
     try {
-      file = await _capture.pickReceiptFromGallery();
+      files = await _capture.pickReceiptFromGallery();
     } catch (e, stackTrace) {
       debugPrint('Gallery pick failed: $e\n$stackTrace');
     }
-    if (file != null && mounted && attempt == _attempt) {
-      await _read(file, attempt);
+    if (files.isNotEmpty && mounted && attempt == _attempt) {
+      await _read(files, attempt);
     }
   }
 
-  Future<void> _read(File file, int attempt) async {
-    if (_photo?.path != file.path) _discardPhoto();
-    _photo = file;
+  Future<void> _read(List<File> files, int attempt) async {
+    if (!identical(files, _photos)) _discardPhotos();
+    _photos = files;
     setState(() => _state = _ScanState.reading);
     _startSweep();
     ReceiptScanResult? result;
     try {
-      result = await ref.read(receiptScannerProvider).scanReceipt(file);
+      result = await ref.read(receiptScannerProvider).scanReceipt(files);
       debugPrint(
         'Receipt scan (${result.scannerType.name}): ${result.items.length} '
         'items, total ${result.totalAmount}. Raw text: ${result.rawText}',
@@ -141,7 +143,7 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen>
         _state = _ScanState.onDevice;
       });
     } else {
-      _discardPhoto();
+      _discardPhotos();
       _openAssign(result);
     }
   }
@@ -187,8 +189,9 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen>
 
   /// The AI failed for a reason that trying again may fix.
   bool get _aiRetryable =>
-      _photo != null &&
+      _photos.isNotEmpty &&
       (_aiProblem == AiFallbackReason.busy ||
+          _aiProblem == AiFallbackReason.quota ||
           _aiProblem == AiFallbackReason.offline ||
           _aiProblem == AiFallbackReason.error);
 
@@ -219,7 +222,16 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen>
         title: 'AI čtení je teď přetížené',
         body:
             'Služba na čtení účtenek teď nestíhá a v telefonu se účtenku '
-            'přečíst nepodařilo. Zkus to za chvíli znovu, fotka zůstala.',
+            'přečíst nepodařilo. Zkus to za chvíli znovu, fotky zůstaly.',
+      ),
+      _ScanState.failed when problem == AiFallbackReason.quota => (
+        badge: 'LIMIT AI',
+        badgeBg: const Color(0xFF4A3A14),
+        badgeFg: const Color(0xFFF2D58A),
+        title: 'Limit AI čtení je vyčerpaný',
+        body:
+            'Klíč k AI čtení narazil na svůj limit dotazů a v telefonu se '
+            'účtenku přečíst nepodařilo. Zkus to za minutu, fotky zůstaly.',
       ),
       _ScanState.failed when problem == AiFallbackReason.offline => (
         badge: 'BEZ INTERNETU',
@@ -228,7 +240,7 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen>
         title: 'Bez internetu se to nepovedlo',
         body:
             'AI čtení potřebuje internet a v telefonu se účtenku přečíst '
-            'nepodařilo. Připoj se a zkus to znovu, fotka zůstala.',
+            'nepodařilo. Připoj se a zkus to znovu, fotky zůstaly.',
       ),
       _ScanState.failed => (
         badge: 'NEPŘEČTENO',
@@ -247,6 +259,7 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen>
         body:
             '${switch (problem) {
               AiFallbackReason.busy => 'AI čtení bylo přetížené, tak se účtenka přečetla v telefonu. ',
+              AiFallbackReason.quota => 'Limit AI čtení byl vyčerpaný, tak se účtenka přečetla v telefonu. ',
               AiFallbackReason.offline => 'Bez internetu se účtenka přečetla v telefonu. ',
               _ => '',
             }}Čtení v telefonu je méně přesné. Projdi ceny a počty kusů, '
@@ -399,7 +412,7 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen>
             height: 50,
             onPressed: _manual,
           ),
-          _textLink('Vybrat fotku z galerie', _fromGallery),
+          _textLink('Vybrat fotky z galerie', _fromGallery),
           if (kDebugMode) _textLink('Ukázková účtenka (vývoj)', _openDemo),
         ];
       case _ScanState.onDevice:

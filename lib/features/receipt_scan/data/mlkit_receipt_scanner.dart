@@ -14,7 +14,23 @@ class MlKitReceiptScanner implements ReceiptScannerService {
   String get displayName => 'On-Device ML Kit';
 
   @override
-  Future<ReceiptScanResult> scanReceipt(File imageFile) async {
+  Future<ReceiptScanResult> scanReceipt(List<File> photos) async {
+    // Each photo is read on its own; lines on overlapping parts of a long
+    // receipt can appear twice, which the user fixes when checking.
+    final results = [for (final photo in photos) await _scanOne(photo)];
+    if (results.length == 1) return results.single;
+    return ReceiptScanResult(
+      items: [for (final r in results) ...r.items],
+      totalAmount: results.reversed
+          .map((r) => r.totalAmount)
+          .firstWhere((t) => t != null, orElse: () => null),
+      rawText: results.map((r) => r.rawText ?? '').join('\n'),
+      scannerType: ReceiptScannerType.mlKit,
+      isAiProcessed: false,
+    );
+  }
+
+  Future<ReceiptScanResult> _scanOne(File imageFile) async {
     final textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
 
     try {

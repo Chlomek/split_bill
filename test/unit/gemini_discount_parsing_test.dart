@@ -53,7 +53,7 @@ void main() {
       ),
     );
 
-    final result = await scanner.scanReceipt(photo);
+    final result = await scanner.scanReceipt([photo]);
 
     expect(result.scannerType, ReceiptScannerType.aiVision);
     expect(result.items, hasLength(4));

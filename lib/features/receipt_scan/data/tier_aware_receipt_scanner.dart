@@ -38,11 +38,11 @@ class TierAwareReceiptScanner implements ReceiptScannerService {
 
   @override
   Future<ReceiptScanResult> scanReceipt(
-    File imageFile, {
+    List<File> photos, {
     bool forceOffline = false,
   }) async {
     if (forceOffline) {
-      return _mlKitScanner.scanReceipt(imageFile);
+      return _mlKitScanner.scanReceipt(photos);
     }
 
     final isPremium = await _isPremium();
@@ -50,10 +50,10 @@ class TierAwareReceiptScanner implements ReceiptScannerService {
     if (isPremium) {
       // Premium users get unlimited AI scans
       try {
-        return await _aiScanner.scanReceipt(imageFile);
+        return await _aiScanner.scanReceipt(photos);
       } catch (_) {
         // Fallback to offline ML Kit if network/AI is unavailable
-        return _mlKitScanner.scanReceipt(imageFile);
+        return _mlKitScanner.scanReceipt(photos);
       }
     }
 
@@ -62,15 +62,15 @@ class TierAwareReceiptScanner implements ReceiptScannerService {
 
     if (remainingScans > 0) {
       try {
-        final result = await _aiScanner.scanReceipt(imageFile);
+        final result = await _aiScanner.scanReceipt(photos);
         await _consumeAiScan();
         return result;
       } catch (_) {
-        return _mlKitScanner.scanReceipt(imageFile);
+        return _mlKitScanner.scanReceipt(photos);
       }
     }
 
     // Free quota exhausted: fallback to on-device ML Kit OCR
-    return _mlKitScanner.scanReceipt(imageFile);
+    return _mlKitScanner.scanReceipt(photos);
   }
 }

@@ -21,9 +21,11 @@ class AiReceiptScanner implements ReceiptScannerService {
   String get displayName => 'Cloud AI Vision';
 
   @override
-  Future<ReceiptScanResult> scanReceipt(File imageFile) async {
+  Future<ReceiptScanResult> scanReceipt(List<File> photos) async {
     try {
-      final bytes = await imageFile.readAsBytes();
+      // The edge function takes one image; multi-photo receipts go through
+      // GeminiReceiptScanner.
+      final bytes = await photos.first.readAsBytes();
       final base64Image = base64Encode(bytes);
 
       // Invoke Supabase Edge Function "scan-receipt-ai"

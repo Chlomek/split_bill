@@ -10,6 +10,8 @@ abstract class ReceiptScannerService {
   /// Human-readable name of the engine.
   String get displayName;
 
-  /// Scans the given receipt [imageFile] and returns structured line items.
-  Future<ReceiptScanResult> scanReceipt(File imageFile);
+  /// Reads one receipt from [photos] and returns structured line items.
+  /// A long receipt may be photographed in several parts, possibly
+  /// overlapping; together they make one result.
+  Future<ReceiptScanResult> scanReceipt(List<File> photos);
 }

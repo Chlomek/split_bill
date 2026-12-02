@@ -19,7 +19,7 @@ class _FakeOnDevice implements ReceiptScannerService {
   String get displayName => 'fake';
 
   @override
-  Future<ReceiptScanResult> scanReceipt(File imageFile) async {
+  Future<ReceiptScanResult> scanReceipt(List<File> photos) async {
     calls++;
     return const ReceiptScanResult(
       items: [],
@@ -93,7 +93,7 @@ void main() {
       [http.Response('{"error":{"code":503}}', 503), _ok()],
       models,
       onDevice,
-    ).scanReceipt(photo);
+    ).scanReceipt([photo]);
 
     expect(models, ['lite', 'lite']);
     expect(result.scannerType, ReceiptScannerType.aiVision);
@@ -111,7 +111,7 @@ void main() {
         [busy, busy, busy],
         models,
         onDevice,
-      ).scanReceipt(photo);
+      ).scanReceipt([photo]);
 
       expect(models, ['lite', 'lite', 'flash']);
       expect(onDevice.calls, 1);
@@ -126,9 +126,51 @@ void main() {
       [http.Response('{"error":{"code":400}}', 400)],
       models,
       onDevice,
-    ).scanReceipt(photo);
+    ).scanReceipt([photo]);
 
     expect(models, ['lite']);
     expect(result.fallbackReason, AiFallbackReason.error);
+  });
+
+  test('an exhausted quota is reported as such, not as overload', () async {
+    final models = <String>[];
+    final onDevice = _FakeOnDevice();
+    final quota = http.Response('{"error":{"code":429}}', 429);
+    final result = await scanner(
+      [quota, quota, quota],
+      models,
+      onDevice,
+    ).scanReceipt([photo]);
+
+    expect(models, ['lite', 'lite', 'flash']);
+    expect(result.fallbackReason, AiFallbackReason.quota);
+  });
+
+  test('several photos of one receipt go out in a single request', () async {
+    final dir = Directory.systemTemp.createTempSync();
+    final photos = [
+      for (var i = 0; i < 3; i++)
+        File('${dir.path}/part$i.jpg')..writeAsBytesSync([i, i, i]),
+    ];
+    final requests = <Map<String, dynamic>>[];
+    final result = await GeminiReceiptScanner(
+      apiKey: 'test-key',
+      models: const ['lite'],
+      mlKitFallback: _FakeOnDevice(),
+      httpClient: MockClient((request) async {
+        requests.add(jsonDecode(request.body) as Map<String, dynamic>);
+        return _ok();
+      }),
+    ).scanReceipt(photos);
+
+    expect(requests, hasLength(1));
+    final parts = requests.single['contents'][0]['parts'] as List;
+    final images = parts.where((p) => p['inline_data'] != null).toList();
+    expect(images.map((p) => p['inline_data']['data']), [
+      base64Encode([0, 0, 0]),
+      base64Encode([1, 1, 1]),
+      base64Encode([2, 2, 2]),
+    ]);
+    expect(result.scannerType, ReceiptScannerType.aiVision);
   });
 }

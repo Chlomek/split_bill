@@ -8,8 +8,11 @@ enum AiFallbackReason {
   /// No GEMINI_API_KEY configured.
   noKey,
 
-  /// The AI service was overloaded or rate-limited, even after retrying.
+  /// The AI service was overloaded (or timed out), even after retrying.
   busy,
+
+  /// The API key's quota (requests per minute or per day) is used up.
+  quota,
 
   /// No connection to the AI service.
   offline,

@@ -14,7 +14,7 @@ class DocumentCaptureService {
 
   /// Launches the native document scanner (Google ML Kit on Android, VisionKit on iOS).
   /// Returns a list of captured and auto-cropped image files.
-  Future<List<File>> scanReceiptWithCamera({int maxPages = 3}) async {
+  Future<List<File>> scanReceiptWithCamera({int maxPages = maxPhotos}) async {
     try {
       final List<String>? pictures = await CunningDocumentScanner.getPictures(
         noOfPages: maxPages,
@@ -31,13 +31,16 @@ class DocumentCaptureService {
     }
   }
 
-  /// Picks a receipt photo from the device gallery.
-  Future<File?> pickReceiptFromGallery() async {
-    final XFile? image = await _imagePicker.pickImage(
-      source: ImageSource.gallery,
+  /// Most photos one receipt can be read from (a long receipt in parts).
+  static const int maxPhotos = 6;
+
+  /// Picks one or more photos of the same receipt from the device gallery.
+  Future<List<File>> pickReceiptFromGallery() async {
+    final images = await _imagePicker.pickMultiImage(
       imageQuality: 95,
+      limit: maxPhotos,
     );
-    return image != null ? File(image.path) : null;
+    return images.take(maxPhotos).map((image) => File(image.path)).toList();
   }
 }
 
