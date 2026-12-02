@@ -53,6 +53,8 @@ http.Response _ok() => http.Response.bytes(
   200,
 );
 
+final _endpoint = Uri.parse('https://project.test/functions/v1/scan-receipt');
+
 void main() {
   late File photo;
 
@@ -69,18 +71,20 @@ void main() {
   ) {
     var i = 0;
     return GeminiReceiptScanner(
-      apiKey: 'test-key',
-      models: const ['lite', 'lite', 'flash'],
+      accessToken: () => 'test-token',
+      endpoint: _endpoint,
+      models: const ['lite', 'lite', 'fallback'],
       retryDelays: const [Duration.zero],
       mlKitFallback: onDevice,
       httpClient: MockClient((request) async {
-        requestedModels.add(request.url.pathSegments.last.split(':').first);
-        expect(
-          request.url.queryParameters.containsKey('key'),
-          isFalse,
-          reason: 'the API key must not be in the URL',
-        );
-        expect(request.headers['x-goog-api-key'], 'test-key');
+        // Through our Edge Function, never to Google with a key.
+        expect(request.url, _endpoint);
+        expect(request.headers['Authorization'], 'Bearer test-token');
+        expect(request.headers.containsKey('x-goog-api-key'), isFalse);
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body.containsKey('contents'), isFalse);
+        expect(body['images'], isA<List>());
+        requestedModels.add(body['model'] as String);
         return responses[i++];
       }),
     );
@@ -113,7 +117,7 @@ void main() {
         onDevice,
       ).scanReceipt([photo]);
 
-      expect(models, ['lite', 'lite', 'flash']);
+      expect(models, ['lite', 'lite', 'fallback']);
       expect(onDevice.calls, 1);
       expect(result.fallbackReason, AiFallbackReason.busy);
     },
@@ -142,7 +146,7 @@ void main() {
       onDevice,
     ).scanReceipt([photo]);
 
-    expect(models, ['lite', 'lite', 'flash']);
+    expect(models, ['lite', 'lite', 'fallback']);
     expect(result.fallbackReason, AiFallbackReason.quota);
   });
 
@@ -154,7 +158,8 @@ void main() {
     ];
     final requests = <Map<String, dynamic>>[];
     final result = await GeminiReceiptScanner(
-      apiKey: 'test-key',
+      accessToken: () => 'test-token',
+      endpoint: _endpoint,
       models: const ['lite'],
       mlKitFallback: _FakeOnDevice(),
       httpClient: MockClient((request) async {
@@ -164,9 +169,7 @@ void main() {
     ).scanReceipt(photos);
 
     expect(requests, hasLength(1));
-    final parts = requests.single['contents'][0]['parts'] as List;
-    final images = parts.where((p) => p['inline_data'] != null).toList();
-    expect(images.map((p) => p['inline_data']['data']), [
+    expect(requests.single['images'], [
       base64Encode([0, 0, 0]),
       base64Encode([1, 1, 1]),
       base64Encode([2, 2, 2]),

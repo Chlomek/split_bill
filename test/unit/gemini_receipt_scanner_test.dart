@@ -7,7 +7,7 @@ void main() {
     test(
       'falls back to ML Kit or handles missing API key gracefully',
       () async {
-        final scanner = GeminiReceiptScanner(apiKey: '');
+        final scanner = GeminiReceiptScanner(accessToken: () => null);
         expect(scanner.type, ReceiptScannerType.aiVision);
         expect(scanner.displayName, 'Gemini Flash');
       },

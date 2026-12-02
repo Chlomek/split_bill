@@ -5,7 +5,7 @@ enum ReceiptScannerType { aiVision, mlKit, manual }
 
 /// Why the AI could not read the receipt and the on-device reader was used.
 enum AiFallbackReason {
-  /// No GEMINI_API_KEY configured.
+  /// Not signed in, so the AI reader on the server can't be used.
   noKey,
 
   /// The AI service was overloaded (or timed out), even after retrying.

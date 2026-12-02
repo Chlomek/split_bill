@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/config/env.dart';
 import '../domain/receipt_scan_result.dart';
 import '../domain/scanned_receipt_item.dart';
@@ -10,18 +11,23 @@ import 'mlkit_receipt_scanner.dart';
 import 'receipt_image_compressor.dart';
 import 'receipt_scanner_service.dart';
 
-/// Cloud AI Vision scanner calling a Gemini Flash model directly (see Env.geminiModel).
-/// Extracts line items, quantities, prices, taxes, and total with high accuracy.
-/// Falls back to on-device ML Kit if API key is missing or offline.
+/// Reads a receipt with Gemini through our `scan-receipt` Edge Function,
+/// which holds the Gemini key and the instructions, so neither ships in the
+/// app. Extracts line items, quantities, prices, taxes, and total.
+/// Falls back to on-device ML Kit when not signed in, offline or overloaded.
 class GeminiReceiptScanner implements ReceiptScannerService {
-  final String? _apiKey;
+  final String? Function() _accessToken;
+  final Uri? _endpoint;
+  final String? _anonKey;
   final http.Client _httpClient;
   final ReceiptScannerService _mlKitFallback;
   final List<String>? _models;
   final List<Duration> _retryDelays;
 
   GeminiReceiptScanner({
-    String? apiKey,
+    String? Function()? accessToken,
+    Uri? endpoint,
+    String? anonKey,
     http.Client? httpClient,
     ReceiptScannerService? mlKitFallback,
     List<String>? models,
@@ -30,11 +36,25 @@ class GeminiReceiptScanner implements ReceiptScannerService {
       Duration(seconds: 3),
       Duration(seconds: 6),
     ],
-  }) : _apiKey = apiKey ?? Env.geminiApiKey,
+  }) : _accessToken = accessToken ?? _sessionToken,
+       _endpoint = endpoint,
+       _anonKey = anonKey,
        _httpClient = httpClient ?? http.Client(),
        _mlKitFallback = mlKitFallback ?? MlKitReceiptScanner(),
        _models = models,
        _retryDelays = retryDelays;
+
+  /// The signed-in (anonymous) user's token; null before sign-in.
+  static String? _sessionToken() {
+    try {
+      return Supabase.instance.client.auth.currentSession?.accessToken;
+    } catch (_) {
+      return null; // Supabase not initialised
+    }
+  }
+
+  Uri get _url =>
+      _endpoint ?? Uri.parse('${Env.supabaseUrl}/functions/v1/scan-receipt');
 
   /// After this long one request is abandoned (and retried, if attempts
   /// remain).
@@ -47,15 +67,10 @@ class GeminiReceiptScanner implements ReceiptScannerService {
 
   /// Models tried in turn, alternating: when Google's servers for one model
   /// are overloaded (HTTP 503) or its free quota is used up (HTTP 429), the
-  /// other model runs on separate capacity and quota.
+  /// other model runs on separate capacity and quota. The Edge Function
+  /// maps "lite" and "fallback" to the actual Gemini models.
   List<String> get _attemptModels =>
-      _models ??
-      [
-        Env.geminiModel,
-        Env.geminiFallbackModel,
-        Env.geminiModel,
-        Env.geminiFallbackModel,
-      ];
+      _models ?? const ['lite', 'fallback', 'lite', 'fallback'];
 
   Future<ReceiptScanResult> _fallback(
     List<File> photos,
@@ -73,14 +88,10 @@ class GeminiReceiptScanner implements ReceiptScannerService {
 
   @override
   Future<ReceiptScanResult> scanReceipt(List<File> photos) async {
-    final apiKey = _apiKey;
-    if (apiKey == null ||
-        apiKey.isEmpty ||
-        apiKey == 'your_gemini_api_key_here') {
-      // Fallback to local on-device ML Kit OCR if no API key is set
-      debugPrint(
-        'Receipt scan: no GEMINI_API_KEY in ${Env.fileName}, using on-device ML Kit.',
-      );
+    final token = _accessToken();
+    if (token == null || token.isEmpty) {
+      // Not signed in yet: read the receipt on the phone.
+      debugPrint('Receipt scan: not signed in, using on-device ML Kit.');
       return await _fallback(photos, AiFallbackReason.noKey);
     }
 
@@ -97,75 +108,6 @@ class GeminiReceiptScanner implements ReceiptScannerService {
         images.add(base64Encode(bytes));
       }
 
-      final payload = {
-        'contents': [
-          {
-            'parts': [
-              {
-                'text': '''
-You are an expert receipt parser. The images show ONE receipt. A long
-receipt may be photographed in several parts, in any order, and the parts
-usually overlap. Combine them into a single receipt: read every printed line
-exactly once. A line visible in two photos (same line number, same text, same
-price) is one line, not two. Separate printed lines with the same product are
-separate purchases and are all kept. If the lines are numbered, use the
-numbers to order and merge the parts: list the items in number order, one
-item per number, and skip no number. When a price is faint or cut off in one
-photo, read it from another photo that shows the same line. Finally check
-that the line totals add up to the printed total; if they don't, re-read the
-lines you were unsure of.
-
-Analyze the receipt and extract:
-1. All purchased items with exact item name, quantity, line_total and discount.
-   line_total is the full amount charged for that line (all pieces together),
-   exactly as printed in the price column, before any discount. Do not
-   multiply or divide it.
-2. Discounts. Lines with a negative amount (e.g. "SLEVA", "KUPON", or a prefix
-   such as "CC" followed by an item name) are discounts, never items.
-   - If a discount line names one specific item, add its amount to that
-     item's "discount" as a positive number (0 when the item has none).
-   - Discounts on the whole purchase (percentage coupons, loyalty cards)
-     go to "general_discount" as a positive number.
-   - Ignore summary lines such as subtotal ("mezisoučet") and total savings
-     ("celková úspora").
-3. The total sum actually paid (k zaplacení / celkem / total), after rounding.
-4. The merchant/restaurant name.
-5. Currency (CZK, EUR, USD, etc. Default to CZK if Czech crowns or no symbol).
-6. Subtotal and tax if explicitly listed.
-
-Return ONLY a valid JSON object matching this schema:
-{
-  "merchant_name": "string or null",
-  "currency": "CZK",
-  "total": 0.0,
-  "subtotal": 0.0,
-  "tax": 0.0,
-  "general_discount": 0.0,
-  "items": [
-    {
-      "name": "Item description",
-      "quantity": 1,
-      "line_total": 0.0,
-      "discount": 0.0
-    }
-  ]
-}
-''',
-              },
-              for (final image in images)
-                {
-                  'inline_data': {'mime_type': 'image/jpeg', 'data': image},
-                },
-            ],
-          },
-        ],
-        'generationConfig': {
-          'response_mime_type': 'application/json',
-          'temperature': 0.1,
-        },
-      };
-
-      final body = jsonEncode(payload);
       final models = _attemptModels;
       http.Response? response;
       var reason = AiFallbackReason.error;
@@ -181,15 +123,13 @@ Return ONLY a valid JSON object matching this schema:
         try {
           final res = await _httpClient
               .post(
-                Uri.parse(
-                  'https://generativelanguage.googleapis.com/v1beta/models/'
-                  '$model:generateContent',
-                ),
+                _url,
                 headers: {
                   'Content-Type': 'application/json',
-                  'x-goog-api-key': apiKey,
+                  'Authorization': 'Bearer $token',
+                  'apikey': _anonKey ?? Env.supabaseAnonKey,
                 },
-                body: body,
+                body: jsonEncode({'model': model, 'images': images}),
               )
               .timeout(requestTimeout);
           if (res.statusCode == 200) {

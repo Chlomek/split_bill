@@ -26,13 +26,4 @@ class Env {
 
   static String get revenueCatGoogleApiKey =>
       dotenv.env['REVENUECAT_GOOGLE_API_KEY'] ?? '';
-
-  static String? get geminiApiKey => dotenv.env['GEMINI_API_KEY'];
-
-  static String get geminiModel =>
-      dotenv.env['GEMINI_MODEL'] ?? 'gemini-flash-lite-latest';
-
-  /// Tried when [geminiModel] is overloaded; slower, but separate capacity.
-  static String get geminiFallbackModel =>
-      dotenv.env['GEMINI_FALLBACK_MODEL'] ?? 'gemini-flash-latest';
 }

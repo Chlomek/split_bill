@@ -40,7 +40,8 @@ void main() {
     'folds item discounts into prices and keeps the general discount apart',
     () async {
       final scanner = GeminiReceiptScanner(
-        apiKey: 'test-key',
+        accessToken: () => 'test-token',
+        endpoint: Uri.parse('https://project.test/functions/v1/scan-receipt'),
         httpClient: MockClient(
           (_) async => _geminiResponse({
             'merchant_name': 'Tesco',
