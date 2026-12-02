@@ -1,11 +1,12 @@
-import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/expenses/presentation/expense_detail_screen.dart';
 import '../../features/groups/presentation/group_detail_screen.dart';
 import '../../features/groups/presentation/groups_screen.dart';
+import '../../features/groups/presentation/join_group_screen.dart';
 import '../../features/receipt_scan/presentation/assign_items_screen.dart';
 import '../../features/receipt_scan/presentation/scan_receipt_screen.dart';
 import '../../features/settlements/presentation/qr_payment_screen.dart';
+import '../services/deep_link_service.dart';
 import 'route_names.dart';
 
 /// Application router configuration handling declarative routing and deep links.
@@ -14,6 +15,8 @@ import 'route_names.dart';
 /// after saving an expense) always keeps the screens below it on the stack.
 final GoRouter appRouter = GoRouter(
   initialLocation: RouteNames.home,
+  // splitbill://invite/CODE arrives as /CODE; send it to the join screen.
+  redirect: (context, state) => DeepLinkService.inviteRedirect(state.uri),
   routes: [
     // 1. My groups (also shows guest onboarding on first launch)
     GoRoute(
@@ -62,25 +65,10 @@ final GoRouter appRouter = GoRouter(
         ),
 
         // Invitation deep link (/invite/:code or splitbill://invite/:code).
-        // Joining needs online sync, which arrives with the Supabase backend.
         GoRoute(
           path: 'invite/:code',
-          builder: (context, state) {
-            final code = state.pathParameters['code'] ?? '';
-            return Scaffold(
-              appBar: AppBar(title: const Text('Pozvánka do skupiny')),
-              body: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(
-                    'Pozvánka s kódem $code.\n\nPřipojení ke skupině bude '
-                    'dostupné po zapnutí online synchronizace.',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              ),
-            );
-          },
+          builder: (context, state) =>
+              JoinGroupScreen(code: state.pathParameters['code'] ?? ''),
         ),
       ],
     ),

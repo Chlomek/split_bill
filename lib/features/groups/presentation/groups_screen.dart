@@ -14,6 +14,7 @@ import '../../../core/utils/text_formatter.dart';
 import '../../auth/presentation/onboarding_view.dart';
 import '../../auth/presentation/profile_sheet.dart';
 import '../application/group_providers.dart';
+import '../data/invite_repository.dart';
 import 'create_group_sheet.dart';
 import 'group_visuals.dart';
 
@@ -515,37 +516,75 @@ class _BottomActions extends ConsumerWidget {
             kind: AppButtonKind.ghost,
             height: 48,
             icon: LucideIcons.qrCode,
-            onPressed: () => _showJoinInfo(context),
+            onPressed: () =>
+                showPaperSheet<void>(context, (context) => const _JoinSheet()),
           ),
         ],
       ),
     );
   }
+}
 
-  void _showJoinInfo(BuildContext context) {
-    showPaperSheet<void>(
-      context,
-      (context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SheetHeader(title: 'Připojit se ke skupině'),
-          const SizedBox(height: 8),
-          const Text(
-            'Skupiny jsou zatím uložené jen v tomto telefonu. Připojit se '
-            'ke skupině někoho jiného půjde, až přibude online '
-            'synchronizace. Do té doby tě může přidat jako člena bez '
-            'aplikace.',
-            style: TextStyle(fontSize: 15, height: 1.5, color: AppColors.body),
-          ),
-          const SizedBox(height: 18),
-          AppButton(
-            label: 'Rozumím',
-            kind: AppButtonKind.dark,
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-        ],
-      ),
+/// Type the code a friend shared (ABCD-EFGH). A QR code or link opens the
+/// join screen straight from the phone's camera or chat app.
+class _JoinSheet extends StatefulWidget {
+  const _JoinSheet();
+
+  @override
+  State<_JoinSheet> createState() => _JoinSheetState();
+}
+
+class _JoinSheetState extends State<_JoinSheet> {
+  final _code = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  void _continue() {
+    final code = InviteRepository.normalize(_code.text);
+    if (code.length != 8) {
+      setState(() => _error = 'Kód má 8 znaků, třeba ABCD-EFGH.');
+      return;
+    }
+    final router = GoRouter.of(context);
+    Navigator.of(context).pop();
+    router.push('/invite/$code');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SheetHeader(title: 'Připojit se ke skupině'),
+        const SizedBox(height: 8),
+        const Text(
+          'Naskenuj QR kód fotoaparátem telefonu, nebo opiš kód, který ti '
+          'poslal někdo ze skupiny.',
+          style: TextStyle(fontSize: 15, height: 1.5, color: AppColors.body),
+        ),
+        const SizedBox(height: 14),
+        TextField(
+          controller: _code,
+          autofocus: true,
+          textCapitalization: TextCapitalization.characters,
+          textInputAction: TextInputAction.go,
+          onSubmitted: (_) => _continue(),
+          style: AppFonts.money(size: 18),
+          decoration: InputDecoration(hintText: 'ABCD-EFGH', errorText: _error),
+        ),
+        const SizedBox(height: 18),
+        AppButton(
+          label: 'Pokračovat',
+          kind: AppButtonKind.dark,
+          onPressed: _continue,
+        ),
+      ],
     );
   }
 }

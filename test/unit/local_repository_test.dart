@@ -38,8 +38,10 @@ void main() {
     final store = LocalStore(prefs);
     final groups = LocalGroupRepository(store);
     final group = await groups.createGroup(name: 'Hory', creator: creator);
-    final honza =
-        await groups.addVirtualMember(groupId: group.id, displayName: 'Honza');
+    final honza = await groups.addVirtualMember(
+      groupId: group.id,
+      displayName: 'Honza',
+    );
     final me = (await groups.getMembers(group.id)).first;
 
     await LocalExpenseRepository(store).saveExpense(
@@ -52,8 +54,18 @@ void main() {
         createdAt: DateTime(2026, 3, 1),
       ),
       [
-        ExpenseSplit(id: 's1', expenseId: 'e1', memberId: me.id, amountOwed: 150),
-        ExpenseSplit(id: 's2', expenseId: 'e1', memberId: honza.id, amountOwed: 150),
+        ExpenseSplit(
+          id: 's1',
+          expenseId: 'e1',
+          memberId: me.id,
+          amountOwed: 150,
+        ),
+        ExpenseSplit(
+          id: 's2',
+          expenseId: 'e1',
+          memberId: honza.id,
+          amountOwed: 150,
+        ),
       ],
     );
     await LocalSettlementRepository(store).addSettlement(
@@ -76,13 +88,18 @@ void main() {
     expect(members.last.isVirtual, isTrue);
     expect(members.last.userId, isNull);
 
-    final expenses = await LocalExpenseRepository(reloaded).getExpenses(group.id);
+    final expenses = await LocalExpenseRepository(
+      reloaded,
+    ).getExpenses(group.id);
     expect(expenses.single.title, 'Taxi');
-    expect(await LocalExpenseRepository(reloaded).getSplits(group.id), hasLength(2));
     expect(
-      (await LocalSettlementRepository(reloaded).getSettlements(group.id))
-          .single
-          .amount,
+      await LocalExpenseRepository(reloaded).getSplits(group.id),
+      hasLength(2),
+    );
+    expect(
+      (await LocalSettlementRepository(
+        reloaded,
+      ).getSettlements(group.id)).single.amount,
       150,
     );
   });
@@ -103,7 +120,14 @@ void main() {
         title: 'Oběd',
         createdAt: DateTime(2026),
       ),
-      [ExpenseSplit(id: 's1', expenseId: 'e1', memberId: me.id, amountOwed: 100)],
+      [
+        ExpenseSplit(
+          id: 's1',
+          expenseId: 'e1',
+          memberId: me.id,
+          amountOwed: 100,
+        ),
+      ],
     );
 
     await groups.deleteGroup(group.id);
@@ -125,14 +149,16 @@ void main() {
     expect(names, ['Karel', 'Honza']);
   });
 
-  test('a new group remembers its creator membership, also after renaming',
-      () async {
-    final repo = LocalGroupRepository(LocalStore(prefs));
-    final group = await repo.createGroup(name: 'Hory', creator: creator);
-    final me = (await repo.getMembers(group.id)).single;
-    expect(group.createdByMemberId, me.id);
+  test(
+    'a new group remembers its creator membership, also after renaming',
+    () async {
+      final repo = LocalGroupRepository(LocalStore(prefs));
+      final group = await repo.createGroup(name: 'Hory', creator: creator);
+      final me = (await repo.getMembers(group.id)).single;
+      expect(group.createdByMemberId, me.id);
 
-    await repo.renameGroup(group.id, 'Tatry');
-    expect((await repo.getGroup(group.id))!.createdByMemberId, me.id);
-  });
+      await repo.renameGroup(group.id, 'Tatry');
+      expect((await repo.getGroup(group.id))!.createdByMemberId, me.id);
+    },
+  );
 }

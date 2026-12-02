@@ -7,13 +7,13 @@ import 'package:split_bill/features/expenses/domain/expense_split.dart';
 import 'package:split_bill/features/settlements/domain/settlement.dart';
 
 Expense _expense(String id, String paidBy, double total) => Expense(
-      id: id,
-      groupId: 'g',
-      paidByMemberId: paidBy,
-      totalAmount: total,
-      title: id,
-      createdAt: DateTime(2026),
-    );
+  id: id,
+  groupId: 'g',
+  paidByMemberId: paidBy,
+  totalAmount: total,
+  title: id,
+  createdAt: DateTime(2026),
+);
 
 ExpenseSplit _split(String expenseId, String member, double amount) =>
     ExpenseSplit(

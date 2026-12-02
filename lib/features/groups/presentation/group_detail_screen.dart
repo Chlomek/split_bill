@@ -16,6 +16,7 @@ import '../../expenses/presentation/add_expense_sheet.dart';
 import '../../settlements/domain/settlement.dart';
 import '../../settlements/domain/settlement_debt.dart';
 import '../application/group_providers.dart';
+import '../data/invite_repository.dart';
 import '../domain/group_member.dart';
 import 'create_group_sheet.dart';
 import 'group_visuals.dart';
@@ -606,9 +607,45 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
               color: isMe ? AppTheme.balanceColor(balance) : AppColors.ink,
             ),
           ),
+          if (!isMe && member.userId != null)
+            PopupMenuButton<String>(
+              tooltip: 'Možnosti člena',
+              icon: const Icon(LucideIcons.ellipsisVertical, size: 18),
+              color: AppColors.slip,
+              onSelected: (_) => _unlink(context, member),
+              itemBuilder: (context) => const [
+                PopupMenuItem(
+                  value: 'unlink',
+                  child: Text('Odpojit od telefonu'),
+                ),
+              ],
+            ),
         ],
       ),
     );
+  }
+
+  /// For a friend with a new or reset phone: the member becomes one without
+  /// the app again, so they can take it over with the invite code.
+  Future<void> _unlink(BuildContext context, GroupMember member) async {
+    final confirmed = await _confirm(
+      context,
+      title: 'Odpojit od telefonu?',
+      message:
+          '${member.displayName} zůstane ve skupině i se svými výdaji. '
+          'Na novém telefonu se připojí kódem pozvánky a vybere „Jsem '
+          '${member.displayName}“.',
+      confirmLabel: 'Odpojit',
+    );
+    if (!confirmed || !context.mounted) return;
+    final ok = await runOnline(
+      context,
+      () => ref.read(inviteRepositoryProvider).unlink(member.id),
+    );
+    if (ok) {
+      ref.invalidate(groupDetailProvider);
+      ref.invalidate(groupListProvider);
+    }
   }
 
   Future<void> _addMember(BuildContext context) async {

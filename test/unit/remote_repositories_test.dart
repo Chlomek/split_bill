@@ -36,41 +36,61 @@ void main() {
     createdAt: DateTime.utc(2026, 12, 2),
   );
   final splits = [
-    const ExpenseSplit(id: 's1', expenseId: 'e1', memberId: 'm1', amountOwed: 20),
-    const ExpenseSplit(id: 's2', expenseId: 'e1', memberId: 'm2', amountOwed: 10),
+    const ExpenseSplit(
+      id: 's1',
+      expenseId: 'e1',
+      memberId: 'm1',
+      amountOwed: 20,
+    ),
+    const ExpenseSplit(
+      id: 's2',
+      expenseId: 'e1',
+      memberId: 'm2',
+      amountOwed: 10,
+    ),
   ];
   const items = [
-    ExpenseItem(id: 'i1', expenseId: 'e1', name: 'Rohlík', quantity: 3, lineTotal: 30),
+    ExpenseItem(
+      id: 'i1',
+      expenseId: 'e1',
+      name: 'Rohlík',
+      quantity: 3,
+      lineTotal: 30,
+    ),
   ];
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     store = LocalStore(await SharedPreferences.getInstance());
-    api = FakeBackendApi()..handler = (fn, _) => fn == 'get_my_data' ? emptyData : null;
+    api = FakeBackendApi()
+      ..handler = (fn, _) => fn == 'get_my_data' ? emptyData : null;
     sync = SyncService(api, store);
   });
 
-  test('saveExpense sends one save_expense call with items and splits', () async {
-    await RemoteExpenseRepository(api, sync, store).saveExpense(
-      expense,
-      splits,
-      items: items,
-    );
+  test(
+    'saveExpense sends one save_expense call with items and splits',
+    () async {
+      await RemoteExpenseRepository(
+        api,
+        sync,
+        store,
+      ).saveExpense(expense, splits, items: items);
 
-    final call = api.callsOf('save_expense').single;
-    expect(call['p_expense']['id'], 'e1');
-    expect(call['p_splits'], hasLength(2));
-    expect(call['p_items'], hasLength(1));
-    expect(call['p_expected_updated_at'], isNull);
-  });
+      final call = api.callsOf('save_expense').single;
+      expect(call['p_expense']['id'], 'e1');
+      expect(call['p_splits'], hasLength(2));
+      expect(call['p_items'], hasLength(1));
+      expect(call['p_expected_updated_at'], isNull);
+    },
+  );
 
   test('editing passes the expected version', () async {
     final seen = DateTime.utc(2026, 12, 2, 10, 0, 0, 123);
-    await RemoteExpenseRepository(api, sync, store).saveExpense(
-      expense,
-      splits,
-      expectedUpdatedAt: seen,
-    );
+    await RemoteExpenseRepository(
+      api,
+      sync,
+      store,
+    ).saveExpense(expense, splits, expectedUpdatedAt: seen);
 
     expect(
       api.callsOf('save_expense').single['p_expected_updated_at'],
@@ -78,32 +98,37 @@ void main() {
     );
   });
 
-  test('a conflict surfaces as BackendConflict and nothing is refreshed',
-      () async {
-    api.fail('save_expense', BackendConflict());
+  test(
+    'a conflict surfaces as BackendConflict and nothing is refreshed',
+    () async {
+      api.fail('save_expense', BackendConflict());
 
-    await expectLater(
-      RemoteExpenseRepository(api, sync, store).saveExpense(
-        expense,
-        splits,
-        expectedUpdatedAt: DateTime.utc(2026),
-      ),
-      throwsA(isA<BackendConflict>()),
-    );
-    expect(api.callsOf('get_my_data'), isEmpty);
-  });
+      await expectLater(
+        RemoteExpenseRepository(
+          api,
+          sync,
+          store,
+        ).saveExpense(expense, splits, expectedUpdatedAt: DateTime.utc(2026)),
+        throwsA(isA<BackendConflict>()),
+      );
+      expect(api.callsOf('get_my_data'), isEmpty);
+    },
+  );
 
-  test('offline during the refresh after a successful write is not an error',
-      () async {
-    api.fail('get_my_data', BackendOffline());
+  test(
+    'offline during the refresh after a successful write is not an error',
+    () async {
+      api.fail('get_my_data', BackendOffline());
 
-    await RemoteExpenseRepository(api, sync, store).deleteExpense(
-      'e1',
-      expectedUpdatedAt: DateTime.utc(2026),
-    );
+      await RemoteExpenseRepository(
+        api,
+        sync,
+        store,
+      ).deleteExpense('e1', expectedUpdatedAt: DateTime.utc(2026));
 
-    expect(api.callsOf('delete_expense').single['p_expense_id'], 'e1');
-  });
+      expect(api.callsOf('delete_expense').single['p_expense_id'], 'e1');
+    },
+  );
 
   test('createGroup sends the group with the creator membership', () async {
     final creator = UserProfile(
@@ -112,10 +137,11 @@ void main() {
       name: 'Kája',
       createdAt: DateTime(2026),
     );
-    final group = await RemoteGroupRepository(api, sync, store).createGroup(
-      name: 'Nákupy',
-      creator: creator,
-    );
+    final group = await RemoteGroupRepository(
+      api,
+      sync,
+      store,
+    ).createGroup(name: 'Nákupy', creator: creator);
 
     final call = api.callsOf('create_group').single;
     expect(call['p_group']['id'], group.id);
@@ -127,10 +153,10 @@ void main() {
   test('join returns the group id and refreshes', () async {
     api.respond('join_group', 'g9');
 
-    final groupId = await InviteRepository(api, sync).join(
-      'ABCD-EFGH',
-      claimMemberId: 'm-honza',
-    );
+    final groupId = await InviteRepository(
+      api,
+      sync,
+    ).join('ABCD-EFGH', claimMemberId: 'm-honza');
 
     expect(groupId, 'g9');
     expect(api.callsOf('join_group').single, {

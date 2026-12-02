@@ -78,8 +78,9 @@ class InMemoryBackend extends FakeBackendApi {
           settlements.add({...s, 'created_by': userId});
         }
       case 'delete_settlement':
-        settlements.firstWhere((s) => s['id'] == p['p_settlement_id'])[
-            'deleted_at'] = _now();
+        settlements.firstWhere(
+          (s) => s['id'] == p['p_settlement_id'],
+        )['deleted_at'] = _now();
       case 'get_my_data':
         return _myData();
     }

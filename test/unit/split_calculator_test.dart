@@ -2,10 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:split_bill/core/utils/split_calculator.dart';
 import 'package:split_bill/features/receipt_scan/domain/scanned_receipt_item.dart';
 
-double _sum(Map<String, double> shares) =>
-    SplitCalculator.fromMinor(
-      shares.values.fold<int>(0, (s, v) => s + SplitCalculator.toMinor(v)),
-    );
+double _sum(Map<String, double> shares) => SplitCalculator.fromMinor(
+  shares.values.fold<int>(0, (s, v) => s + SplitCalculator.toMinor(v)),
+);
 
 void main() {
   group('SplitCalculator.equalSplit', () {
@@ -29,14 +28,22 @@ void main() {
     test('divides each item between its assigned members', () {
       final shares = SplitCalculator.splitItems(
         items: [
-          ScannedReceiptItem(name: 'Pizza', price: 190, assignedMemberIds: ['a']),
+          ScannedReceiptItem(
+            name: 'Pizza',
+            price: 190,
+            assignedMemberIds: ['a'],
+          ),
           ScannedReceiptItem(
             name: 'Pivo',
             price: 60,
             quantity: 2,
             assignedMemberIds: ['b', 'c'],
           ),
-          ScannedReceiptItem(name: 'Mléko', price: 20, assignedMemberIds: ['a', 'c']),
+          ScannedReceiptItem(
+            name: 'Mléko',
+            price: 20,
+            assignedMemberIds: ['a', 'c'],
+          ),
         ],
       );
       expect(shares, {'a': 200.0, 'b': 60.0, 'c': 70.0});
@@ -56,9 +63,17 @@ void main() {
     test('shares always add up exactly to the scanned total', () {
       final shares = SplitCalculator.splitItems(
         items: [
-          ScannedReceiptItem(name: 'A', price: 33.33, assignedMemberIds: ['a', 'b', 'c']),
+          ScannedReceiptItem(
+            name: 'A',
+            price: 33.33,
+            assignedMemberIds: ['a', 'b', 'c'],
+          ),
           ScannedReceiptItem(name: 'B', price: 19.90, assignedMemberIds: ['b']),
-          ScannedReceiptItem(name: 'C', price: 7.10, assignedMemberIds: ['a', 'c']),
+          ScannedReceiptItem(
+            name: 'C',
+            price: 7.10,
+            assignedMemberIds: ['a', 'c'],
+          ),
         ],
         scannedTotal: 65,
       );

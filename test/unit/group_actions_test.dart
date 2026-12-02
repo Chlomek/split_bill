@@ -59,16 +59,18 @@ void main() {
     return container.read(outboxProvider).entries.single.id;
   }
 
-  test('a new expense made offline is pending and counted in balances',
-      () async {
-    final id = await addOffline();
+  test(
+    'a new expense made offline is pending and counted in balances',
+    () async {
+      final id = await addOffline();
 
-    final d = await detail();
-    expect(d.pendingIds, {id});
-    expect(d.expenses.where((e) => e.id == id), hasLength(1));
-    expect(d.balances[me], 40);
-    expect(d.balances[friend], -40);
-  });
+      final d = await detail();
+      expect(d.pendingIds, {id});
+      expect(d.expenses.where((e) => e.id == id), hasLength(1));
+      expect(d.balances[me], 40);
+      expect(d.balances[friend], -40);
+    },
+  );
 
   test('after the save the expense is counted once', () async {
     final id = await addOffline();

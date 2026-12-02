@@ -109,15 +109,17 @@ void main() {
     expect(reloaded.lastSyncedAt, store.lastSyncedAt);
   });
 
-  test('refresh while offline keeps the old cache and reports offline',
-      () async {
-    api.fail('get_my_data', BackendOffline());
+  test(
+    'refresh while offline keeps the old cache and reports offline',
+    () async {
+      api.fail('get_my_data', BackendOffline());
 
-    await expectLater(sync().refresh(), throwsA(isA<BackendOffline>()));
+      await expectLater(sync().refresh(), throwsA(isA<BackendOffline>()));
 
-    expect(store.groups.map((g) => g.id), ['old']);
-    expect(statuses.last, SyncStatus.offline);
-  });
+      expect(store.groups.map((g) => g.id), ['old']);
+      expect(statuses.last, SyncStatus.offline);
+    },
+  );
 
   test('replaceAll drops a group that disappeared from the server', () {
     store.replaceAll(snapshot(groupId: 'g3'));
