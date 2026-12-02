@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../core/config/theme.dart';
+import '../../../core/services/qr_image_service.dart';
 import '../../../core/services/qr_payment_service.dart';
 import '../../../core/ui/receipt_widgets.dart';
 import '../../../core/utils/currency_formatter.dart';
@@ -171,6 +172,48 @@ class _QrPaymentScreenState extends ConsumerState<QrPaymentScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  /// Shares the payment details as text together with an image of the
+  /// QR Platba code, so the payer can scan it from another screen or save it.
+  Future<void> _share(
+    GroupDetail detail,
+    SettlementDebt debt,
+    String iban,
+  ) async {
+    final account = IbanValidator.toCzechAccount(iban);
+    final text =
+        'Platba pro Split Bill: ${CurrencyFormatter.format(debt.amount)}\n'
+        '${account != null ? 'Účet: $account\n' : ''}'
+        'IBAN: ${IbanValidator.pretty(iban)}\n'
+        'Zpráva: ${_message(detail, debt)}';
+
+    final files = <XFile>[];
+    try {
+      final png = await QrImageService.paymentCardPng(
+        payload: QrPaymentService.generateSpayd(
+          iban: iban,
+          amount: debt.amount,
+          currency: debt.currency,
+          message: _message(detail, debt),
+        ),
+        heading: 'Split Bill · ${detail.group.name}',
+        title:
+            '${detail.memberName(debt.fromMemberId)} → '
+            '${detail.me?.displayName ?? detail.memberName(debt.toMemberId)}',
+        amount: CurrencyFormatter.compact(debt.amount),
+        footer: 'QR Platba · ${debt.currency} · naskenuj v bance',
+      );
+      final file = await QrImageService.writeTemp(png);
+      files.add(XFile(file.path, mimeType: 'image/png'));
+    } catch (e, stackTrace) {
+      // Without the image the text alone still lets them pay.
+      debugPrint('QR image for sharing failed: $e\n$stackTrace');
+    }
+
+    await SharePlus.instance.share(
+      ShareParams(text: text, files: files.isEmpty ? null : files),
     );
   }
 
@@ -383,15 +426,7 @@ class _QrPaymentScreenState extends ConsumerState<QrPaymentScreen> {
               icon: LucideIcons.share2,
               kind: AppButtonKind.ghost,
               onDark: true,
-              onPressed: () => SharePlus.instance.share(
-                ShareParams(
-                  text:
-                      'Platba pro Split Bill: ${CurrencyFormatter.format(debt.amount)}\n'
-                      '${IbanValidator.toCzechAccount(iban) != null ? 'Účet: ${IbanValidator.toCzechAccount(iban)}\n' : ''}'
-                      'IBAN: ${IbanValidator.pretty(iban)}\n'
-                      'Zpráva: ${_message(detail, debt)}',
-                ),
-              ),
+              onPressed: () => _share(detail, debt, iban),
             ),
           ],
         );
