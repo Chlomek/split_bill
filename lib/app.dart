@@ -47,6 +47,9 @@ class _SplitBillAppState extends ConsumerState<SplitBillApp>
       theme: AppTheme.lightTheme,
       // The receipt-on-paper design is light only.
       themeMode: ThemeMode.light,
+      // Android's stretch at the end of a list squashes the receipt text;
+      // the lists just stop instead. Pull-to-refresh still works.
+      scrollBehavior: const _NoStretchScrollBehavior(),
       routerConfig: appRouter,
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
@@ -56,4 +59,16 @@ class _SplitBillAppState extends ConsumerState<SplitBillApp>
       supportedLocales: const [Locale('cs', 'CZ'), Locale('en', 'US')],
     );
   }
+}
+
+/// Material scrolling without the overscroll stretch (or glow).
+class _NoStretchScrollBehavior extends MaterialScrollBehavior {
+  const _NoStretchScrollBehavior();
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) => child;
 }

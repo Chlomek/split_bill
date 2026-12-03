@@ -91,10 +91,11 @@ void main() {
     await tester.tap(find.text('Otevřít skupinu'));
     await tester.pumpAndSettle();
     expect(find.text('Hory'), findsOneWidget);
-    expect(find.text('bez aplikace · vyrovnáno'), findsOneWidget);
+    expect(find.text('bez aplikace'), findsOneWidget);
+    expect(find.text(' · vyrovnáno'), findsOneWidget);
 
     // Manual expense: 300 paid by me, split between both -> Honza owes 150.
-    await tester.tap(find.text('Zadat ručně'));
+    await tester.tap(find.text('Ručně'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, '0'), '300');
     await tester.enterText(

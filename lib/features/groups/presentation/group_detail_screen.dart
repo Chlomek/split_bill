@@ -564,9 +564,35 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
                 ),
                 Row(
                   children: [
+                    // "bez aplikace" is itself the link that sends them an
+                    // invite, so there is no separate "pozvat".
+                    if (member.isVirtual)
+                      Semantics(
+                        button: true,
+                        label:
+                            'Bez aplikace, poslat pozvánku: '
+                            '${member.displayName}',
+                        excludeSemantics: true,
+                        child: InkWell(
+                          onTap: () => shareInvite(d.group),
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 4),
+                            child: Text(
+                              'bez aplikace',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.emeraldDark,
+                                decoration: TextDecoration.underline,
+                                decorationColor: AppColors.emeraldDark,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     Flexible(
                       child: Text(
-                        member.isVirtual ? 'bez aplikace · $status' : status,
+                        member.isVirtual ? ' · $status' : status,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 12,
@@ -574,28 +600,6 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
                         ),
                       ),
                     ),
-                    if (member.isVirtual)
-                      Flexible(
-                        child: InkWell(
-                          onTap: () => shareInvite(d.group),
-                          child: const Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 4,
-                            ),
-                            child: Text(
-                              '· pozvat',
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.emeraldDark,
-                                decoration: TextDecoration.underline,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
                   ],
                 ),
               ],
@@ -1000,48 +1004,40 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+          child: Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: AppButton(
-                      label: 'Vyfotit účtenku',
-                      icon: LucideIcons.camera,
-                      fontSize: 15,
-                      horizontalPadding: 10,
-                      onPressed: () =>
-                          context.push(RouteNames.scanReceipt(_groupId)),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: AppButton(
-                      label: 'Zadat ručně',
-                      icon: LucideIcons.pencil,
-                      fontSize: 15,
-                      horizontalPadding: 10,
-                      kind: AppButtonKind.outline,
-                      onPressed: () => showAddExpenseSheet(context, _groupId),
-                    ),
-                  ),
-                ],
+              Expanded(
+                flex: 2,
+                child: AppButton(
+                  label: 'Vyfotit účtenku',
+                  icon: LucideIcons.camera,
+                  fontSize: 15,
+                  horizontalPadding: 10,
+                  onPressed: () =>
+                      context.push(RouteNames.scanReceipt(_groupId)),
+                ),
               ),
+              const SizedBox(width: 8),
               // Photos taken earlier (a long receipt can be several photos).
-              TextButton.icon(
-                onPressed: () => context.push(
-                  RouteNames.scanReceipt(_groupId, gallery: true),
+              // Some phones' scanners have no gallery shortcut of their own.
+              Expanded(
+                child: _TileButton(
+                  label: 'Galerie',
+                  semanticLabel: 'Vybrat fotky z galerie',
+                  icon: LucideIcons.image,
+                  onPressed: () => context.push(
+                    RouteNames.scanReceipt(_groupId, gallery: true),
+                  ),
                 ),
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColors.ink,
-                  minimumSize: const Size(44, 40),
-                ),
-                icon: const Icon(LucideIcons.image, size: 16),
-                label: const Text(
-                  'Vybrat fotky z galerie',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _TileButton(
+                  label: 'Ručně',
+                  semanticLabel: 'Zadat výdaj ručně',
+                  icon: LucideIcons.pencil,
+                  onPressed: () => showAddExpenseSheet(context, _groupId),
                 ),
               ),
             ],
@@ -1168,5 +1164,61 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
       ),
     );
     return result ?? false;
+  }
+}
+
+/// A quarter-width outlined button: the icon above a short label.
+class _TileButton extends StatelessWidget {
+  final String label;
+  final String semanticLabel;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  const _TileButton({
+    required this.label,
+    required this.semanticLabel,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      excludeSemantics: true,
+      child: SizedBox(
+        height: 54,
+        child: TextButton(
+          onPressed: onPressed,
+          style: TextButton.styleFrom(
+            backgroundColor: AppColors.slip,
+            foregroundColor: AppColors.ink,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: const BorderSide(color: AppColors.outline),
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 18),
+              const SizedBox(height: 3),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontFamily: AppFonts.ui,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

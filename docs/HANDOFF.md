@@ -1,6 +1,6 @@
 # Split Bill: handoff for the next Claude Code session
 
-This file was written on 2026-12-02, when the shared-groups work was merged into `main`. It is for a Claude Code session on another computer. From here the work is **fixing design issues and bugs as they come up**. Read this file first, then `FEATURES.md` and the design doc linked below.
+This file was written on 2026-12-02 and updated on 2026-12-03 (see "Since the handoff"). It was first written when the shared-groups work was merged into `main`. It is for a Claude Code session on another computer. From here the work is **fixing design issues and bugs as they come up**. Read this file first, then `FEATURES.md` and the design doc linked below.
 
 ## What the app is
 
@@ -50,10 +50,45 @@ Split Bill is a Flutter app with a Czech UI. Friends shop together, and one pers
   - Offline, the app falls back to on-device ML Kit, which is weak (see open items).
 - **Getting photos:**
   - The camera button opens the native document scanner. It also has a gallery shortcut: inside the scanner on Android, as a camera-or-gallery choice on iOS.
-  - The group screen also has "Vybrat fotky z galerie".
+  - Some phones' scanners (seen on a Xiaomi) have no gallery shortcut. So the group screen's bottom bar has its own **Galerie** button, and the scan error screens have a "Vybrat fotky z galerie" link.
   - One receipt can be read from up to 6 photos.
 
 Full design: `docs/superpowers/specs/2026-12-02-shared-groups-supabase-design.md`. The plan it was built from: `docs/superpowers/plans/2026-12-02-shared-groups-supabase.md`.
+
+## Since the handoff (2026-12-03 session)
+
+Work done on the second computer after the handoff above. All of it is merged into `main`.
+
+- **Design canvas:**
+  - Brought up to date with the app.
+  - New artboards: Onboarding, Profile and UploadLocal.
+  - New state tweaks: GroupDetail has a sync state (online / offline / unsaved). ScanStates has capturing, reading, failed, busy, quota, offline and onDevice.
+  - When the app changes, update the canvas to match.
+- **UI changes the user asked for:**
+  - **Invite codes** are shown as `ABCD-EFGH` everywhere (`formatInviteCode` in `create_group_sheet.dart`).
+  - **Group screen bottom bar:** one row. "Vyfotit účtenku" takes the left half; **Galerie** and **Ručně** take a quarter each, with the icon above the label (`_TileButton` in `group_detail_screen.dart`).
+  - **"bez aplikace"** on a member row is itself the link that sends an invite. There is no separate "Pozvat" button.
+  - **Assign screen rows:**
+    - The item name has its own line and is never cut off.
+    - The second line is the takers ("Nikdo" when there are none), then quantity × price and the discount, in grey mono.
+    - Both lines shrink their font a little to fit (`_ShrinkToFit`) before they would be cut off.
+    - The selected person's piece count is a black pill where the state dot is (`_MineBadge`).
+    - The "klepni, kdo to měl" hint was removed.
+  - **Amount rows with dotted leaders** (`LeaderRow` in `receipt_widgets.dart`) measure the amount first, so long labels shorten instead of pushing the amount off.
+  - **No stretch effect** when you scroll past the end of a list (`_NoStretchScrollBehavior` in `app.dart`).
+- **Android release:**
+  - The app ID is `cz.splitbill.app` (it was `com.example.split_bill`), and the app is named "Split Bill" on the phone. The iOS bundle ID is still the default `com.example.splitBill`.
+  - **Signing:**
+    - Release builds are signed with the user's own key, configured in `android/key.properties` (not in git; see `android/key.properties.example`).
+    - The keystore is `splitbill-release.jks` in the folder above the repo, also not in git.
+    - The user keeps the passwords. Never ask for them, and never print the file.
+    - Without `key.properties`, a release build falls back to the debug key and prints a warning.
+  - `android/app/proguard-rules.pro` silences R8 errors about ML Kit's Chinese, Devanagari, Japanese and Korean text models, which the app doesn't use. Without it the release build fails.
+  - The gallery permissions were removed from the manifest. Android's photo picker needs none.
+  - **Launcher icon:** a receipt slip on emerald, drawn by `tool/make_icon.py` (Pillow). To change it, edit the script, run it, then run `dart run flutter_launcher_icons` (config in `pubspec.yaml`).
+  - **Build:** `flutter build apk --release --split-per-abi`. Phones need `app-arm64-v8a-release.apk` (about 35 MB). Raise `version:` in `pubspec.yaml` before each build that will be installed as an update.
+  - **Because of the new app ID**, Android installs it as a separate app. It has a new anonymous account, so groups made in an old build must be joined again by invite code.
+- **Work habit:** don't run the test suite after every small UI tweak. Run it for logic changes and before a commit.
 
 ## Rules from the user (keep them)
 

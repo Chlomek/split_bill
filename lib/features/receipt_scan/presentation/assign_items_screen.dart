@@ -768,7 +768,7 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
       summary =
           'Všichni rovným dílem · ${_kc(line.lineTotal / members.length)} / os';
     } else if (takers.isEmpty) {
-      summary = 'Nikdo · klepni, kdo to měl';
+      summary = 'Nikdo';
       summaryColor = AppColors.amber;
       summaryBold = true;
     } else if (qty == 1) {
@@ -813,13 +813,11 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
               ? '$mineCount×'
               : (takers.length > 1 ? '1/${takers.length}' : '1×'));
 
-    // When the row shows the selected person's count, keep room for the name.
-    final qtyParts = mine
-        ? const <String>[]
-        : [
-            if (qty > 1) '$qty × ${_kc(line.lineTotal / qty)}',
-            if (line.discount > 0.005) 'sleva −${_kc(line.discount)}',
-          ];
+    // Shown after who had it; cut off at the end when the line is too long.
+    final qtyParts = [
+      if (qty > 1) '$qty × ${_kc(line.lineTotal / qty)}',
+      if (line.discount > 0.005) 'sleva −${_kc(line.discount)}',
+    ];
 
     final pct = hasPrice
         ? (1 - split.open / math.max(1, line.lineTotal * 100)).clamp(0.0, 1.0)
@@ -859,52 +857,54 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
                     padding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
                     child: Row(
                       children: [
-                        _StateDot(state: state, progress: pct),
+                        // The selected person's count takes the state
+                        // dot's place, so the name keeps its room.
+                        if (mine)
+                          _MineBadge(label: mineLabel)
+                        else
+                          _StateDot(state: state, progress: pct),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.baseline,
-                                textBaseline: TextBaseline.alphabetic,
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      line.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
+                              // The name gets the whole first line; pieces
+                              // and discount go with who had it below. Both
+                              // shrink a little before they get cut.
+                              _ShrinkToFit(
+                                minFactor: 0.8,
+                                span: (f) => TextSpan(
+                                  text: line.name,
+                                  style: TextStyle(
+                                    fontSize: 15 * f,
+                                    fontWeight: FontWeight.w600,
                                   ),
-                                  if (qtyParts.isNotEmpty) ...[
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      qtyParts.join(' · '),
-                                      style: AppFonts.money(
-                                        size: 12,
-                                        weight: FontWeight.w400,
-                                        color: AppColors.muted,
-                                      ),
-                                    ),
-                                  ],
-                                ],
+                                ),
                               ),
                               const SizedBox(height: 3),
-                              Text(
-                                summary,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: summaryColor,
-                                  fontWeight: summaryBold
-                                      ? FontWeight.w600
-                                      : FontWeight.w400,
+                              _ShrinkToFit(
+                                minFactor: 0.85,
+                                span: (f) => TextSpan(
+                                  style: TextStyle(
+                                    fontSize: 13 * f,
+                                    color: summaryColor,
+                                    fontWeight: summaryBold
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                                  ),
+                                  children: [
+                                    TextSpan(text: summary),
+                                    if (qtyParts.isNotEmpty)
+                                      TextSpan(
+                                        text: ' · ${qtyParts.join(' · ')}',
+                                        style: AppFonts.money(
+                                          size: 12 * f,
+                                          weight: FontWeight.w400,
+                                          color: AppColors.muted,
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ),
                             ],
@@ -937,42 +937,20 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
               if (mine)
                 Padding(
                   padding: const EdgeInsets.only(right: 10, left: 2),
-                  child: Row(
-                    children: [
-                      Container(
-                        constraints: const BoxConstraints(minWidth: 32),
-                        height: 28,
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: AppColors.ink,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Text(
-                          mineLabel,
-                          style: AppFonts.money(
-                            size: 13,
-                            color: AppColors.slip,
-                          ),
-                        ),
+                  child: SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: IconButton(
+                      tooltip: allSel
+                          ? 'Zrušit placení všemi: ${line.name}'
+                          : 'Ubrat kus: ${line.name}',
+                      onPressed: () => _minus(line),
+                      style: IconButton.styleFrom(
+                        backgroundColor: AppColors.slip,
+                        side: const BorderSide(color: AppColors.outline),
                       ),
-                      const SizedBox(width: 4),
-                      SizedBox(
-                        width: 44,
-                        height: 44,
-                        child: IconButton(
-                          tooltip: allSel
-                              ? 'Zrušit placení všemi: ${line.name}'
-                              : 'Ubrat kus: ${line.name}',
-                          onPressed: () => _minus(line),
-                          style: IconButton.styleFrom(
-                            backgroundColor: AppColors.slip,
-                            side: const BorderSide(color: AppColors.outline),
-                          ),
-                          icon: const Icon(LucideIcons.minus, size: 16),
-                        ),
-                      ),
-                    ],
+                      icon: const Icon(LucideIcons.minus, size: 16),
+                    ),
                   ),
                 ),
             ],
@@ -1344,6 +1322,67 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
 }
 
 enum _RowState { open, partial, done }
+
+/// How much of a line the selected person has ("2×", "1/3", "÷4"), shown
+/// where the status circle normally is.
+class _MineBadge extends StatelessWidget {
+  final String label;
+
+  const _MineBadge({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(minWidth: 30),
+      height: 26,
+      padding: const EdgeInsets.symmetric(horizontal: 7),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: AppColors.ink,
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: Text(
+        label,
+        style: AppFonts.money(size: 13, color: AppColors.slip),
+      ),
+    );
+  }
+}
+
+/// One line of text that shrinks down to [minFactor] of its size to fit,
+/// and only then ends with "…". [span] builds the text at a given factor.
+class _ShrinkToFit extends StatelessWidget {
+  final InlineSpan Function(double factor) span;
+  final double minFactor;
+
+  const _ShrinkToFit({required this.span, required this.minFactor});
+
+  @override
+  Widget build(BuildContext context) {
+    final base = DefaultTextStyle.of(context).style;
+    final scaler = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        var factor = 1.0;
+        while (factor > minFactor) {
+          final painter = TextPainter(
+            text: TextSpan(style: base, children: [span(factor)]),
+            textDirection: TextDirection.ltr,
+            textScaler: scaler,
+            maxLines: 1,
+          )..layout();
+          if (painter.width <= constraints.maxWidth) break;
+          factor = math.max(minFactor, factor - 0.05);
+        }
+        return Text.rich(
+          span(factor),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        );
+      },
+    );
+  }
+}
 
 /// Status circle of a line: dashed amber (open), amber arc (partly split),
 /// green check (done).

@@ -5,7 +5,8 @@ import 'package:image_picker/image_picker.dart';
 
 /// Service responsible for capturing receipt images using either the
 /// native document scanner (auto-edge detection, perspective crop)
-/// or photo gallery fallback.
+/// (which on most phones also offers photos from the gallery), or the plain
+/// camera as a fallback, or the photo gallery.
 class DocumentCaptureService {
   final ImagePicker _imagePicker;
 
@@ -38,6 +39,7 @@ class DocumentCaptureService {
   static const int maxPhotos = 6;
 
   /// Picks one or more photos of the same receipt from the device gallery.
+  /// Some phones' scanners (Xiaomi, for one) have no gallery shortcut.
   Future<List<File>> pickReceiptFromGallery() async {
     final images = await _imagePicker.pickMultiImage(
       imageQuality: 95,

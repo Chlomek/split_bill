@@ -1,4 +1,4 @@
-package com.example.split_bill
+package cz.splitbill.app
 
 import io.flutter.embedding.android.FlutterFragmentActivity
 

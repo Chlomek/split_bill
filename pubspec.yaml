@@ -59,6 +59,7 @@ dev_dependencies:
   riverpod_generator: ^2.6.2
   riverpod_lint: ^2.6.2
   supabase: 2.16.5
+  flutter_launcher_icons: ^0.14.4
 
 flutter:
   uses-material-design: true
@@ -87,3 +88,13 @@ flutter:
           weight: 500
         - asset: assets/fonts/IBMPlexMono-SemiBold.ttf
           weight: 600
+
+# Launcher icon: images drawn by tool/make_icon.py.
+# Regenerate with `dart run flutter_launcher_icons`.
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/icon/icon.png"
+  adaptive_icon_background: "#0B7A53"
+  adaptive_icon_foreground: "assets/icon/foreground.png"
+  min_sdk_android: 21

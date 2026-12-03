@@ -19,11 +19,11 @@ Future<void> showCreateGroupSheet(BuildContext context) {
   return showPaperSheet<void>(context, (_) => const _CreateGroupSheet());
 }
 
-/// "K7P29QXA" -> "K7P 29Q XA" for reading aloud.
+/// "K7P29QXA" -> "K7P2-9QXA", the same shape the join sheet asks for.
 String formatInviteCode(String code) {
   final buffer = StringBuffer();
   for (var i = 0; i < code.length; i++) {
-    if (i > 0 && i % 3 == 0) buffer.write(' ');
+    if (i > 0 && i % 4 == 0) buffer.write('-');
     buffer.write(code[i]);
   }
   return buffer.toString();
@@ -38,7 +38,7 @@ Future<void> shareInvite(Group group) async {
     ShareParams(
       text:
           'Přidej se do skupiny „${group.name}“ ve Split Bill: $link '
-          '(kód ${group.inviteCode})',
+          '(kód ${formatInviteCode(group.inviteCode)})',
     ),
   );
 }

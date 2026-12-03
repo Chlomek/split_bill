@@ -3,15 +3,11 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
-    <!-- Gallery access for picking existing receipts -->
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
-
     <!-- Internet access for Supabase backend and AI receipt scanning -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
-        android:label="split_bill"
+        android:label="Split Bill"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

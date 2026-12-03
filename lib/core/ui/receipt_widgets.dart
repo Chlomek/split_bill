@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../config/theme.dart';
@@ -167,15 +169,40 @@ class LeaderRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Flexible(child: label),
-        const DottedLeader(),
-        Text(amount, style: amountStyle ?? AppFonts.money()),
-      ],
+    final style = DefaultTextStyle.of(
+      context,
+    ).style.merge(amountStyle ?? AppFonts.money());
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // The label takes all the room it needs and only the dots shrink;
+        // a Flexible label would get just half of the free space.
+        final amountWidth = (TextPainter(
+          text: TextSpan(text: amount, style: style),
+          textDirection: TextDirection.ltr,
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        )..layout()).width;
+        final labelMax = math.max(
+          0.0,
+          constraints.maxWidth - amountWidth - _leaderMinWidth,
+        );
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: labelMax),
+              child: label,
+            ),
+            const DottedLeader(),
+            Text(amount, style: style, maxLines: 1, softWrap: false),
+          ],
+        );
+      },
     );
   }
+
+  /// The dots' padding plus a few dots, so the gap still reads as a leader.
+  static const double _leaderMinWidth = 20;
 }
 
 enum AppButtonKind { primary, outline, dark, ghost, danger }
