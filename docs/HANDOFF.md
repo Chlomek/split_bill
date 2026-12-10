@@ -115,7 +115,7 @@ flutter run
 
 ## Open items
 
-- **Manual check on two phones is not done yet:** join by code and by link (deep link), taking over a placeholder, offline saving, a conflicting edit, and unlinking with its history note.
+- **Manual check on two phones: done and working** (as of 2026-12-04). A few friends are now testing the app in real use (release APK, `cz.splitbill.app`).
 - **Weak on-device receipt reading (ML Kit fallback):** `lib/features/receipt_scan/data/mlkit_receipt_scanner.dart` found only 1 item on a Tesco receipt. Names and prices come back as separate columns, and prices have suffixes like `19,90B`. A likely fix is pairing lines by their position on the photo. The user asked to be reminded.
 - **Feature idea, not designed yet:** split a bill in a large group by entering only how many people share it.
 - **Email login** before the paywall/launch (see Architecture).

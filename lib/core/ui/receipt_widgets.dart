@@ -345,13 +345,27 @@ class PillToggle extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Center(
                 widthFactor: 1,
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: selected ? AppColors.slip : AppColors.ink,
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // A check, not only the fill, says it is picked.
+                    if (selected && !dashedWhenOff) ...[
+                      const Icon(
+                        LucideIcons.check,
+                        size: 16,
+                        color: AppColors.slip,
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: selected ? AppColors.slip : AppColors.ink,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

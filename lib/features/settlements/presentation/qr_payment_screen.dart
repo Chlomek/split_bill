@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:screen_brightness/screen_brightness.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../core/config/theme.dart';
 import '../../../core/ui/backend_messages.dart';
@@ -37,7 +38,64 @@ class _QrPaymentScreenState extends ConsumerState<QrPaymentScreen> {
   List<SettlementDebt>? _queue;
   int _index = 0;
   _Step _step = _Step.idle;
-  Settlement? _recorded;
+
+  /// Payments recorded on this screen, by position in the queue, so paging
+  /// back to a paid debt shows it as paid instead of offering it again.
+  final Map<int, Settlement> _recorded = {};
+
+  /// A payment is being saved; a second tap must not record it twice.
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Full brightness while the code is on screen, so the payer's bank app
+    // reads it the first time. Only this app's brightness changes, and it
+    // goes back when the screen closes.
+    _setBrightness(
+      () => ScreenBrightness.instance.setApplicationScreenBrightness(1),
+    );
+  }
+
+  @override
+  void dispose() {
+    _setBrightness(ScreenBrightness.instance.resetApplicationScreenBrightness);
+    super.dispose();
+  }
+
+  static Future<void> _setBrightness(Future<void> Function() change) async {
+    try {
+      await change();
+    } catch (e) {
+      // Not every device allows it (or tests have no plugin); the code
+      // still works at the normal brightness.
+      debugPrint('Screen brightness not changed: $e');
+    }
+  }
+
+  void _show(int index) {
+    if (_saving) return;
+    setState(() {
+      _index = index;
+      _step = _recorded.containsKey(index) ? _Step.done : _Step.idle;
+    });
+  }
+
+  /// The next debt not paid yet, going round to the start of the queue.
+  int? _nextUnpaid(int length) {
+    for (var i = 1; i < length; i++) {
+      final index = (_index + i) % length;
+      if (!_recorded.containsKey(index)) return index;
+    }
+    return null;
+  }
+
+  /// Moves to another person in the queue (arrows or a swipe).
+  void _go(int delta, int length) {
+    final next = _index + delta;
+    if (next < 0 || next >= length) return;
+    _show(next);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -66,20 +124,33 @@ class _QrPaymentScreenState extends ConsumerState<QrPaymentScreen> {
             child: Column(
               children: [
                 _header(context, detail, queue),
+                if (queue.length > 1 && debt != null) _pager(queue.length),
                 Expanded(
-                  child: detail == null
-                      ? const Center(child: CircularProgressIndicator())
-                      : debt == null
-                      ? _nothingOwed(context)
-                      : iban == null || iban.isEmpty
-                      ? _noIban(context, detail, debt)
-                      : _body(detail, debt, iban),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onHorizontalDragEnd: (details) {
+                      final v = details.primaryVelocity ?? 0;
+                      if (v.abs() < 200) return;
+                      _go(v < 0 ? 1 : -1, queue.length);
+                    },
+                    child: detail == null
+                        ? const Center(child: CircularProgressIndicator())
+                        : debt == null
+                        ? _nothingOwed(context)
+                        : iban == null || iban.isEmpty
+                        ? _noIban(context, detail, debt)
+                        : _body(detail, debt, iban),
+                  ),
                 ),
-                if (detail != null &&
-                    debt != null &&
-                    iban != null &&
-                    iban.isNotEmpty)
-                  _footer(context, detail, debt, queue, iban),
+                // "Přišly peníze?" works without an account too, for cash.
+                if (detail != null && debt != null)
+                  _footer(
+                    context,
+                    detail,
+                    debt,
+                    queue,
+                    iban == null || iban.isEmpty ? null : iban,
+                  ),
               ],
             ),
           ),
@@ -104,10 +175,7 @@ class _QrPaymentScreenState extends ConsumerState<QrPaymentScreen> {
           ),
           Expanded(
             child: Text(
-              detail == null
-                  ? ''
-                  : '${detail.group.name}'
-                        '${queue.length > 1 ? ' · ${_index + 1} z ${queue.length}' : ''}',
+              detail?.group.name ?? '',
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 14,
@@ -117,6 +185,43 @@ class _QrPaymentScreenState extends ConsumerState<QrPaymentScreen> {
             ),
           ),
           const SizedBox(width: 48),
+        ],
+      ),
+    );
+  }
+
+  /// "‹ 1 z 3 ›": who else owes you, with arrows (swiping works too).
+  Widget _pager(int length) {
+    Widget arrow(IconData icon, String tooltip, int delta) {
+      final enabled = (_index + delta) >= 0 && (_index + delta) < length;
+      return IconButton(
+        tooltip: tooltip,
+        onPressed: enabled ? () => _go(delta, length) : null,
+        color: AppColors.nightText,
+        disabledColor: AppColors.nightOutline,
+        icon: Icon(icon, size: 22),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          arrow(LucideIcons.chevronLeft, 'Předchozí', -1),
+          SizedBox(
+            width: 64,
+            child: Text(
+              '${_index + 1} z $length',
+              textAlign: TextAlign.center,
+              style: AppFonts.money(
+                size: 14,
+                weight: FontWeight.w500,
+                color: AppColors.nightMuted,
+              ),
+            ),
+          ),
+          arrow(LucideIcons.chevronRight, 'Další', 1),
         ],
       ),
     );
@@ -305,8 +410,7 @@ class _QrPaymentScreenState extends ConsumerState<QrPaymentScreen> {
         ),
         const SizedBox(height: 14),
         Text(
-          'Ukaž kód, ať ho $who naskenuje v bankovní aplikaci. Zesil jas '
-          'displeje, ať se načte napoprvé.',
+          'Ukaž kód, ať ho $who naskenuje v bankovní aplikaci.',
           textAlign: TextAlign.center,
           style: const TextStyle(
             fontSize: 14,
@@ -403,10 +507,11 @@ class _QrPaymentScreenState extends ConsumerState<QrPaymentScreen> {
     GroupDetail detail,
     SettlementDebt debt,
     List<SettlementDebt> queue,
-    String iban,
+    String? iban,
   ) {
     final who = detail.memberName(debt.fromMemberId);
-    final next = _index + 1 < queue.length ? queue[_index + 1] : null;
+    final nextIndex = _nextUnpaid(queue.length);
+    final next = nextIndex == null ? null : queue[nextIndex];
 
     Widget content;
     switch (_step) {
@@ -421,14 +526,16 @@ class _QrPaymentScreenState extends ConsumerState<QrPaymentScreen> {
                 onPressed: () => setState(() => _step = _Step.asking),
               ),
             ),
-            const SizedBox(width: 8),
-            AppButton(
-              label: 'Sdílet',
-              icon: LucideIcons.share2,
-              kind: AppButtonKind.ghost,
-              onDark: true,
-              onPressed: () => _share(detail, debt, iban),
-            ),
+            if (iban != null) ...[
+              const SizedBox(width: 8),
+              AppButton(
+                label: 'Sdílet',
+                icon: LucideIcons.share2,
+                kind: AppButtonKind.ghost,
+                onDark: true,
+                onPressed: () => _share(detail, debt, iban),
+              ),
+            ],
           ],
         );
       case _Step.asking:
@@ -447,7 +554,7 @@ class _QrPaymentScreenState extends ConsumerState<QrPaymentScreen> {
                   child: AppButton(
                     label: 'Ano, přišly',
                     onDark: true,
-                    onPressed: () => _confirm(debt),
+                    onPressed: _saving ? null : () => _confirm(debt),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -455,7 +562,9 @@ class _QrPaymentScreenState extends ConsumerState<QrPaymentScreen> {
                   label: 'Ještě ne',
                   kind: AppButtonKind.ghost,
                   onDark: true,
-                  onPressed: () => setState(() => _step = _Step.idle),
+                  onPressed: _saving
+                      ? null
+                      : () => setState(() => _step = _Step.idle),
                 ),
               ],
             ),
@@ -500,11 +609,7 @@ class _QrPaymentScreenState extends ConsumerState<QrPaymentScreen> {
                   CurrencyFormatter.compact(next.amount),
                   style: AppFonts.money(size: 15, color: AppColors.mintInk),
                 ),
-                onPressed: () => setState(() {
-                  _index++;
-                  _step = _Step.idle;
-                  _recorded = null;
-                }),
+                onPressed: () => _show(nextIndex!),
               )
             else
               AppButton(
@@ -526,24 +631,30 @@ class _QrPaymentScreenState extends ConsumerState<QrPaymentScreen> {
   }
 
   Future<void> _confirm(SettlementDebt debt) async {
-    final settlement = await ref
-        .read(groupActionsProvider)
-        .addSettlement(
-          groupId: widget.groupId,
-          fromMemberId: debt.fromMemberId,
-          toMemberId: debt.toMemberId,
-          amount: debt.amount,
-        );
-    if (mounted) {
-      setState(() {
-        _recorded = settlement;
-        _step = _Step.done;
-      });
+    // The button may be tapped again before it is redrawn.
+    if (_saving || _recorded.containsKey(_index)) return;
+    final index = _index;
+    setState(() => _saving = true);
+    try {
+      final settlement = await ref
+          .read(groupActionsProvider)
+          .addSettlement(
+            groupId: widget.groupId,
+            fromMemberId: debt.fromMemberId,
+            toMemberId: debt.toMemberId,
+            amount: debt.amount,
+          );
+      _recorded[index] = settlement;
+      _step = _Step.done;
+    } finally {
+      _saving = false;
+      if (mounted) setState(() {});
     }
   }
 
   Future<void> _undo() async {
-    final recorded = _recorded;
+    final index = _index;
+    final recorded = _recorded[index];
     if (recorded != null) {
       final ok = await runOnline(
         context,
@@ -553,8 +664,8 @@ class _QrPaymentScreenState extends ConsumerState<QrPaymentScreen> {
     }
     if (mounted) {
       setState(() {
-        _recorded = null;
-        _step = _Step.idle;
+        _recorded.remove(index);
+        if (_index == index) _step = _Step.idle;
       });
     }
   }

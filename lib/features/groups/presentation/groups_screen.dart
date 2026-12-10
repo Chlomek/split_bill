@@ -186,12 +186,11 @@ class _TodaySlip extends StatelessWidget {
         rows.add(
           _TodoRow(
             groupId: g.group.id,
+            qrFromMemberId: incoming ? debt.fromMemberId : null,
             who: g.memberName(other),
             verb: incoming ? 'ti dluží' : 'dostane od tebe',
             amount: incoming ? debt.amount : -debt.amount,
-            note:
-                '${g.group.name} · '
-                '${incoming ? (virtual ? 'bez aplikace' : 'ukázat QR') : 'pošli platbu'}',
+            note: virtual ? '${g.group.name} · bez aplikace' : g.group.name,
           ),
         );
       }
@@ -267,6 +266,9 @@ class _TodaySlip extends StatelessWidget {
 
 class _TodoRow extends StatelessWidget {
   final String groupId;
+
+  /// Set for a debt owed to the user: the row opens its QR payment.
+  final String? qrFromMemberId;
   final String who;
   final String verb;
   final double amount;
@@ -274,6 +276,7 @@ class _TodoRow extends StatelessWidget {
 
   const _TodoRow({
     required this.groupId,
+    this.qrFromMemberId,
     required this.who,
     required this.verb,
     required this.amount,
@@ -282,8 +285,13 @@ class _TodoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final qrFrom = qrFromMemberId;
     return InkWell(
-      onTap: () => context.push(RouteNames.groupDetail(groupId)),
+      onTap: () => context.push(
+        qrFrom != null
+            ? RouteNames.qrPayment(groupId, fromMemberId: qrFrom)
+            : RouteNames.groupDetail(groupId),
+      ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 44),
         child: Padding(
@@ -583,7 +591,7 @@ class _JoinSheetState extends State<_JoinSheet> {
         const SizedBox(height: 18),
         AppButton(
           label: 'Pokračovat',
-          kind: AppButtonKind.dark,
+          kind: AppButtonKind.primary,
           onPressed: _continue,
         ),
       ],

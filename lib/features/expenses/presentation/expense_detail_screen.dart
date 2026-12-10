@@ -60,7 +60,10 @@ class ExpenseDetailScreen extends ConsumerWidget {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 8, 12, 0),
+              // The arrow lines up with the title, not with the whole block
+              // of title and details under it.
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   IconButton(
                     tooltip: 'Zpět do skupiny',
@@ -68,38 +71,42 @@ class ExpenseDetailScreen extends ConsumerWidget {
                     icon: const Icon(LucideIcons.chevronLeft, size: 24),
                   ),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          expense.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          '${d.group.name} · '
-                          '${DateFormat('d. M. yyyy, H:mm').format(expense.createdAt)}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppColors.muted,
-                          ),
-                        ),
-                        if (addedBy != null || editedBy != null)
+                    child: Padding(
+                      // Centres the 20 px title line on the 48 px button.
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Text(
-                            [
-                              if (addedBy != null) 'Přidal(a) $addedBy',
-                              if (editedBy != null) 'Upravil(a) $editedBy',
-                            ].join(' · '),
+                            expense.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            '${d.group.name} · '
+                            '${DateFormat('d. M. yyyy, H:mm').format(expense.createdAt)}',
                             style: const TextStyle(
                               fontSize: 12,
                               color: AppColors.muted,
                             ),
                           ),
-                      ],
+                          if (addedBy != null || editedBy != null)
+                            Text(
+                              [
+                                if (addedBy != null) 'Přidal(a) $addedBy',
+                                if (editedBy != null) 'Upravil(a) $editedBy',
+                              ].join(' · '),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.muted,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -246,7 +253,7 @@ class ExpenseDetailScreen extends ConsumerWidget {
                     Expanded(
                       child: AppButton(
                         label: 'Upravit rozdělení',
-                        kind: AppButtonKind.dark,
+                        kind: AppButtonKind.primary,
                         onPressed: () => context.push(
                           RouteNames.assignItems(groupId),
                           extra: AssignItemsArgs(expenseId: expense.id),

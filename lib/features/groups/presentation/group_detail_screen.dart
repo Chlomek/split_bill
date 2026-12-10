@@ -10,7 +10,6 @@ import '../../../core/ui/backend_messages.dart';
 import '../../../core/ui/receipt_widgets.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/text_formatter.dart';
-import '../../auth/presentation/iban_setup_sheet.dart';
 import '../../expenses/domain/expense.dart';
 import '../../expenses/presentation/add_expense_sheet.dart';
 import '../../settlements/domain/settlement.dart';
@@ -67,15 +66,10 @@ class _GroupDetailView extends ConsumerStatefulWidget {
 }
 
 class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
-  /// Debt whose "Přišly peníze?" confirmation is open (from-to key).
-  String? _confirming;
   bool _showAllHistory = false;
 
   GroupDetail get d => widget.detail;
   String get _groupId => d.group.id;
-
-  static String _key(SettlementDebt debt) =>
-      '${debt.fromMemberId}>${debt.toMemberId}';
 
   @override
   void initState() {
@@ -143,17 +137,11 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
               ),
             ),
           ),
-          TextButton.icon(
+          // Icon only, so the group's name has the room.
+          IconButton(
+            tooltip: 'Pozvat do skupiny',
             onPressed: () => shareInvite(d.group),
-            style: TextButton.styleFrom(
-              foregroundColor: AppColors.ink,
-              minimumSize: const Size(44, 44),
-            ),
-            icon: const Icon(LucideIcons.userPlus, size: 18),
-            label: const Text(
-              'Pozvat',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
+            icon: const Icon(LucideIcons.userPlus, size: 20),
           ),
           PopupMenuButton<_GroupMenuAction>(
             tooltip: 'Další možnosti',
@@ -258,7 +246,6 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
     final outgoing = debt.fromMemberId == meId;
     final from = d.memberName(debt.fromMemberId);
     final to = d.memberName(debt.toMemberId);
-    final confirming = _confirming == _key(debt);
 
     final label = incoming
         ? TextSpan(
@@ -303,155 +290,77 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
             ],
           );
 
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: BoxDecoration(
-        border: first
-            ? null
-            : const Border(top: BorderSide(color: AppColors.hairline)),
+    // Money coming to you is "+" and green, money you owe "−" and red,
+    // money between two others plain ink: the same rule as on the home
+    // screen.
+    final signed = incoming ? debt.amount : (outgoing ? -debt.amount : null);
+
+    final row = LeaderRow(
+      label: Text.rich(
+        label,
+        style: const TextStyle(fontSize: 15),
+        overflow: TextOverflow.ellipsis,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          LeaderRow(
-            label: Text.rich(
-              label,
-              style: const TextStyle(fontSize: 15),
-              overflow: TextOverflow.ellipsis,
-            ),
-            amount: CurrencyFormatter.compact(debt.amount),
-            amountStyle: AppFonts.money(
-              color: incoming
-                  ? AppColors.emerald
-                  : (outgoing ? AppColors.red : AppColors.ink),
-            ),
-          ),
-          if (incoming && !confirming) ...[
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: AppButton(
-                    label: 'Ukázat QR',
-                    icon: LucideIcons.qrCode,
-                    kind: AppButtonKind.outline,
-                    height: 44,
-                    onPressed: () => _openQr(context, debt),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: AppButton(
-                    label: 'Přišly peníze?',
-                    kind: AppButtonKind.outline,
-                    height: 44,
-                    onPressed: () => setState(() => _confirming = _key(debt)),
-                  ),
-                ),
-              ],
-            ),
-          ],
-          if (confirming) ...[
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.soft,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+      amount: signed == null
+          ? CurrencyFormatter.compact(debt.amount)
+          : CurrencyFormatter.compact(signed, signed: true),
+      amountStyle: AppFonts.money(
+        color: signed == null ? AppColors.ink : AppTheme.balanceColor(signed),
+      ),
+    );
+
+    final border = BoxDecoration(
+      border: first
+          ? null
+          : const Border(top: BorderSide(color: AppColors.hairline)),
+    );
+
+    // A debt owed to you is one row that opens the QR screen, where
+    // "Přišly peníze?" is too; the others are only information.
+    if (!incoming) {
+      return Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: border,
+        child: row,
+      );
+    }
+    return Container(
+      decoration: border,
+      child: Semantics(
+        button: true,
+        label:
+            '$from ti dluží ${CurrencyFormatter.compact(debt.amount)}, '
+            'ukázat QR platbu',
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: () => _openQr(context, debt),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Row(
                 children: [
-                  Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: 'Zkontroluj v bance, že ti $from poslal(a) ',
-                        ),
-                        TextSpan(
-                          text: CurrencyFormatter.compact(debt.amount),
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        const TextSpan(text: '. Zůstatky se pak přepočítají.'),
-                      ],
-                    ),
-                    style: const TextStyle(fontSize: 14, height: 1.4),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: AppButton(
-                          label: 'Ano, přišly',
-                          height: 44,
-                          onPressed: () => _markPaid(context, debt),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: AppButton(
-                          label: 'Ještě ne',
-                          kind: AppButtonKind.ghost,
-                          height: 44,
-                          onPressed: () => setState(() => _confirming = null),
-                        ),
-                      ),
-                    ],
+                  Expanded(child: row),
+                  const SizedBox(width: 6),
+                  const Icon(
+                    LucideIcons.qrCode,
+                    size: 18,
+                    color: AppColors.muted,
                   ),
                 ],
               ),
             ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Future<void> _openQr(BuildContext context, SettlementDebt debt) async {
-    final router = GoRouter.of(context);
-    var iban = await ref.read(ibanProvider.future);
-    if (!context.mounted) return;
-    if (iban == null || iban.isEmpty) {
-      iban = await showIbanSetupSheet(
-        context,
-        reason:
-            '${d.memberName(debt.fromMemberId)} ti dluží '
-            '${CurrencyFormatter.compact(debt.amount)}.',
-        saveLabel: 'Uložit a ukázat QR',
-      );
-      if (iban == null) return;
-    }
-    router.push(
-      RouteNames.qrPayment(_groupId, fromMemberId: debt.fromMemberId),
-    );
-  }
-
-  Future<void> _markPaid(BuildContext context, SettlementDebt debt) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final actions = ref.read(groupActionsProvider);
-    setState(() => _confirming = null);
-    final settlement = await actions.addSettlement(
-      groupId: _groupId,
-      fromMemberId: debt.fromMemberId,
-      toMemberId: debt.toMemberId,
-      amount: debt.amount,
-    );
-    Future<void> undo() async {
-      try {
-        await actions.deleteSettlement(settlement.id);
-      } on Exception catch (e) {
-        messenger.showSnackBar(SnackBar(content: Text(backendErrorMessage(e))));
-      }
-    }
-
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          '${d.memberName(debt.fromMemberId)} · '
-          '${CurrencyFormatter.compact(debt.amount)} označeno jako zaplacené',
+          ),
         ),
-        action: SnackBarAction(label: 'Zpět', onPressed: undo),
       ),
+    );
+  }
+
+  void _openQr(BuildContext context, SettlementDebt debt) {
+    // The QR screen asks for the account itself when there is none, and its
+    // "Přišly peníze?" works without one, for cash.
+    context.push(
+      RouteNames.qrPayment(_groupId, fromMemberId: debt.fromMemberId),
     );
   }
 
@@ -534,6 +443,11 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
           : (balance < -0.005 ? 'dluží' : 'vyrovnáno');
     }
 
+    final canUnlink = _canUnlink(member);
+    // When any row has a menu, every row keeps its place, so the amounts
+    // stay in one column.
+    final menuSlot = d.members.any(_canUnlink);
+
     return Container(
       constraints: const BoxConstraints(minHeight: 56),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -614,12 +528,7 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
               color: isMe ? AppTheme.balanceColor(balance) : AppColors.ink,
             ),
           ),
-          // Only the creator may unlink, never themselves: anyone with the
-          // invite code could take over an unlinked place.
-          if (!isMe &&
-              member.userId != null &&
-              d.me?.id == d.group.createdByMemberId &&
-              member.id != d.group.createdByMemberId)
+          if (canUnlink)
             PopupMenuButton<String>(
               tooltip: 'Možnosti člena',
               icon: const Icon(LucideIcons.ellipsisVertical, size: 18),
@@ -632,10 +541,19 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
                 ),
               ],
             ),
+          if (!canUnlink && menuSlot) const SizedBox(width: 48),
         ],
       ),
     );
   }
+
+  /// Only the creator may unlink, never themselves: anyone with the invite
+  /// code could take over an unlinked place.
+  bool _canUnlink(GroupMember member) =>
+      member.id != d.me?.id &&
+      member.userId != null &&
+      d.me?.id == d.group.createdByMemberId &&
+      member.id != d.group.createdByMemberId;
 
   /// For a friend with a new or reset phone: the member becomes one without
   /// the app again, so they can take it over with the invite code.

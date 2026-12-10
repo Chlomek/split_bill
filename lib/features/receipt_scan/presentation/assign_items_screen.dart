@@ -1033,7 +1033,7 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
                           Expanded(
                             child: AppButton(
                               label: 'Zůstat',
-                              kind: AppButtonKind.dark,
+                              kind: AppButtonKind.primary,
                               height: 44,
                               onPressed: () => setState(() => _leaving = false),
                             ),
@@ -1061,7 +1061,7 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
                           Expanded(
                             child: AppButton(
                               label: 'Ano, dělit',
-                              kind: AppButtonKind.dark,
+                              kind: AppButtonKind.primary,
                               height: 44,
                               onPressed: () => _confirmOver(d),
                             ),
@@ -1571,7 +1571,7 @@ class _EditLineSheetState extends State<_EditLineSheet> {
             Expanded(
               child: AppButton(
                 label: 'Hotovo',
-                kind: AppButtonKind.dark,
+                kind: AppButtonKind.primary,
                 onPressed: () => Navigator.of(context).pop(false),
               ),
             ),

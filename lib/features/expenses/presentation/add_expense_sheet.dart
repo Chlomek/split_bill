@@ -120,6 +120,22 @@ class _AddExpenseSheetState extends ConsumerState<_AddExpenseSheet> {
     if (picked != null) setState(() => onPicked(picked));
   }
 
+  /// "Vojta nemá aplikaci…" for picked members without the app, worded so
+  /// it fits anyone, one name or several.
+  String? _withoutAppNote(GroupDetail d) {
+    final names = d.members
+        .where((m) => m.isVirtual && _participants.contains(m.id))
+        .map((m) => m.displayName)
+        .toList();
+    if (names.isEmpty) return null;
+    if (names.length == 1) {
+      return '${names.first} nemá aplikaci, díl se započítá i tak.';
+    }
+    final list =
+        '${names.sublist(0, names.length - 1).join(', ')} a ${names.last}';
+    return '$list nemají aplikaci, díly se započítají i tak.';
+  }
+
   Future<void> _save() async {
     final amount = CurrencyFormatter.tryParse(_amount.text);
     if (amount == null || amount <= 0) {
@@ -213,6 +229,8 @@ class _AddExpenseSheetState extends ConsumerState<_AddExpenseSheet> {
                 child: TextField(
                   controller: _amount,
                   autofocus: true,
+                  // A cursor on the right edge would sit on top of the "0".
+                  showCursor: _amount.text.isNotEmpty,
                   textAlign: TextAlign.right,
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
@@ -244,13 +262,6 @@ class _AddExpenseSheetState extends ConsumerState<_AddExpenseSheet> {
               ),
             ],
           ),
-          if (_tab == 0)
-            Center(
-              child: Text(
-                perHead,
-                style: const TextStyle(fontSize: 12, color: AppColors.muted),
-              ),
-            ),
           const SizedBox(height: 16),
           if (_tab == 0) ...[
             const FieldLabel('Za co'),
@@ -275,23 +286,39 @@ class _AddExpenseSheetState extends ConsumerState<_AddExpenseSheet> {
               ),
             ),
             const SizedBox(height: 14),
-            const FieldLabel('Rozdělit mezi'),
+            // "Všichni" is a select-all switch beside the label, not one
+            // more pill that looks like a person.
+            Row(
+              children: [
+                const Expanded(child: FieldLabel('Rozdělit mezi')),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: TextButton(
+                    onPressed: () => setState(() {
+                      if (allOn) {
+                        _participants.clear();
+                      } else {
+                        _participants.addAll(d.members.map((m) => m.id));
+                      }
+                    }),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.emeraldDark,
+                      minimumSize: const Size(44, 36),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      textStyle: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    child: Text(allOn ? 'Zrušit výběr' : 'Vybrat všechny'),
+                  ),
+                ),
+              ],
+            ),
             Wrap(
               spacing: 6,
               runSpacing: 6,
               children: [
-                PillToggle(
-                  label: 'Všichni',
-                  selected: allOn,
-                  dashedWhenOff: true,
-                  onTap: () => setState(() {
-                    if (allOn) {
-                      _participants.clear();
-                    } else {
-                      _participants.addAll(d.members.map((m) => m.id));
-                    }
-                  }),
-                ),
                 for (final m in d.members)
                   PillToggle(
                     label: displayName(d, m.id),
@@ -304,14 +331,18 @@ class _AddExpenseSheetState extends ConsumerState<_AddExpenseSheet> {
                   ),
               ],
             ),
-            if (d.members.any(
-              (m) => m.isVirtual && _participants.contains(m.id),
-            ))
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                perHead,
+                style: const TextStyle(fontSize: 12, color: AppColors.muted),
+              ),
+            ),
+            if (_withoutAppNote(d) case final note?)
               Padding(
-                padding: const EdgeInsets.only(top: 6),
+                padding: const EdgeInsets.only(top: 4),
                 child: Text(
-                  '${d.members.where((m) => m.isVirtual && _participants.contains(m.id)).map((m) => m.displayName).join(', ')} '
-                  'nemá aplikaci, díl se mu i tak započítá.',
+                  note,
                   style: const TextStyle(fontSize: 12, color: AppColors.muted),
                 ),
               ),
