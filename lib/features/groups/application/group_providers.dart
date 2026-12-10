@@ -348,6 +348,7 @@ class GroupActions {
         ),
     ];
     final lines = items?.call(expense.id) ?? const <ExpenseItem>[];
+    if (expenseId != null) await _ref.read(outboxProvider).idle;
     if (expenseId == null || _unsent(expenseId) != null) {
       // New, or not on the server yet: goes through the outbox (replacing
       // what was waiting), so it survives having no signal.
@@ -387,6 +388,7 @@ class GroupActions {
     String expenseId, {
     DateTime? expectedUpdatedAt,
   }) async {
+    await _ref.read(outboxProvider).idle;
     if (_unsent(expenseId) != null) {
       // Never reached the server: just drop it from this phone.
       await _ref.read(outboxProvider).discard(expenseId);
@@ -471,6 +473,7 @@ class GroupActions {
   }
 
   Future<void> deleteSettlement(String settlementId) async {
+    await _ref.read(outboxProvider).idle;
     if (_unsent(settlementId) != null) {
       await _ref.read(outboxProvider).discard(settlementId);
     } else {

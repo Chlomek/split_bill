@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -249,6 +251,62 @@ void main() {
 
     expect(store.profile!.id, server.userId);
     expect((await container.read(profileProvider.future))!.id, server.userId);
+  });
+
+  /// Starts saving an expense and stops when the server has stored it but
+  /// its answer is still on the way. Completing the result lets it arrive.
+  Future<(String, Completer<void>, Future<void>)> saveHeldUp() async {
+    final gate = Completer<void>();
+    final stored = Completer<void>();
+    final inner = server.handler!;
+    server.handler = (function, params) {
+      final result = inner(function, params);
+      if (function != 'save_expense' || stored.isCompleted) return result;
+      stored.complete();
+      return gate.future.then((_) => result);
+    };
+    final saving = container
+        .read(groupActionsProvider)
+        .addExpense(
+          groupId: groupId,
+          title: 'Albert',
+          paidByMemberId: me,
+          shares: {me: 60, friend: 40},
+        );
+    await stored.future;
+    final id = container.read(outboxProvider).entries.single.id;
+    return (id, gate, saving);
+  }
+
+  test('an edit made while the expense is being sent is kept', () async {
+    final (id, gate, saving) = await saveHeldUp();
+    final editing = container
+        .read(groupActionsProvider)
+        .addExpense(
+          groupId: groupId,
+          title: 'Billa',
+          paidByMemberId: me,
+          shares: {me: 100, friend: 100},
+          expenseId: id,
+        );
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    gate.complete();
+    await Future.wait([saving, editing]);
+
+    final d = await detail();
+    expect(d.expenses.single.title, 'Billa');
+    expect(d.balances[friend], -100);
+  });
+
+  test('a delete made while the expense is being sent is kept', () async {
+    final (id, gate, saving) = await saveHeldUp();
+    final deleting = container.read(groupActionsProvider).deleteExpense(id);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    gate.complete();
+    await Future.wait([saving, deleting]);
+    await container.read(groupActionsProvider).refresh();
+
+    expect((await detail()).expenses, isEmpty);
   });
 
   test('backendErrorMessage maps each exception to its exact Czech text', () {

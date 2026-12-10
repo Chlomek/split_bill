@@ -140,6 +140,10 @@ class Outbox {
     return _flushing ??= _loop().whenComplete(() => _flushing = null);
   }
 
+  /// Waits for a send in progress. Until it ends, whether the server has an
+  /// entry is not known, so changing or discarding it could be lost.
+  Future<void> get idle => _flushing ?? Future.value();
+
   Future<void> _loop() async {
     while (_dirty) {
       _dirty = false;
