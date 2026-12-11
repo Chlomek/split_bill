@@ -7,6 +7,7 @@ import '../../../core/sync/migration_service.dart';
 import '../../../core/sync/outbox.dart';
 import '../../../core/utils/balance_calculator.dart';
 import '../../../core/utils/debt_simplifier.dart';
+import '../../../core/utils/split_calculator.dart';
 import '../../auth/data/profile_repository.dart';
 import '../../auth/domain/user_profile.dart';
 import '../../expenses/data/expense_repository.dart';
@@ -114,6 +115,23 @@ class GroupDetail {
           ..sort((a, b) => b.amount.compareTo(a.amount)));
 
   double get myBalance => me == null ? 0 : balances[me!.id] ?? 0;
+
+  /// What nobody has claimed yet on an expense, in crowns (0 when fully
+  /// split).
+  double unsplitOf(String expenseId) {
+    final expense = expenses.where((e) => e.id == expenseId).firstOrNull;
+    if (expense == null) return 0;
+    return SplitCalculator.fromMinor(
+      BalanceCalculator.unsplitMinor(expense, splits),
+    );
+  }
+
+  /// Receipts with something still unclaimed, newest first.
+  List<Expense> get unsplitExpenses =>
+      expenses
+          .where((e) => BalanceCalculator.unsplitMinor(e, splits) > 0)
+          .toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
   String memberName(String memberId) {
     for (final member in members) {
