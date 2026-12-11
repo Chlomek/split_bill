@@ -213,6 +213,16 @@ class Outbox {
     await _persist();
   }
 
+  /// Drops every entry, sent or not. For when another account signs in on
+  /// this phone: what the old account hadn't sent must not be sent as the
+  /// new one.
+  Future<void> clear() async {
+    await idle;
+    _timer?.cancel();
+    _entries.clear();
+    await _persist();
+  }
+
   void dispose() {
     _timer?.cancel();
     _changes.close();

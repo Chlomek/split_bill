@@ -67,6 +67,20 @@ class LocalStore {
     events.addAll(read('events', GroupEvent.fromJson));
   }
 
+  /// Forgets everything about the previous account: groups, the profile and
+  /// the sync time. Call [save] afterwards.
+  void clearGroupData() {
+    profile = null;
+    lastSyncedAt = null;
+    groups.clear();
+    members.clear();
+    expenses.clear();
+    splits.clear();
+    expenseItems.clear();
+    settlements.clear();
+    events.clear();
+  }
+
   /// Replaces all group data with a `get_my_data` snapshot from the server.
   /// Keeps the profile. Call [save] afterwards.
   void replaceAll(Map<String, dynamic> snapshot) {

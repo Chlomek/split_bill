@@ -56,6 +56,14 @@ class FakeBackendApi implements BackendApi {
   AccountInfo get account =>
       AccountInfo(isAnonymous: _anonymous, email: _email, provider: _provider);
 
+  /// Test helper: act as another, anonymous user of the same server.
+  void becomeAnonymous(String id) {
+    userId = id;
+    _email = null;
+    _provider = null;
+    _anonymous = true;
+  }
+
   void _need() {
     if (offline) throw BackendOffline();
   }
