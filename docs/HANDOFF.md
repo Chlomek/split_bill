@@ -107,7 +107,7 @@ flutter run
 ```
 
 - `app.env` is not in git; copy it from the original PC. It needs `SUPABASE_URL` and `SUPABASE_ANON_KEY`. It must **not** contain `GEMINI_API_KEY`.
-- Tests: `flutter test` (115 tests, all passing at handoff).
+- Tests: `flutter test` (161 tests, all passing).
   - Widget tests use `tester.runAsync` loops instead of `pumpAndSettle`; see `test/widget/group_detail_reload_test.dart` for the pattern.
   - `test/fakes/in_memory_backend.dart` mimics the server functions. Keep its rules in step with the SQL.
 - `flutter analyze` shows only info notices about the deprecated `package:flutter/material.dart` import. Errors or warnings would be new.
@@ -118,7 +118,7 @@ flutter run
 - **Manual check on two phones: done and working** (as of 2026-12-04). A few friends are now testing the app in real use (release APK, `cz.splitbill.app`).
 - **Weak on-device receipt reading (ML Kit fallback):** `lib/features/receipt_scan/data/mlkit_receipt_scanner.dart` found only 1 item on a Tesco receipt. Names and prices come back as separate columns, and prices have suffixes like `19,90B`. A likely fix is pairing lines by their position on the photo. The user asked to be reminded.
 - **Feature idea, not designed yet:** split a bill in a large group by entering only how many people share it.
-- **Email login** before the paywall/launch (see Architecture).
+- **Login (built 2026-12-11, branch `design-critique-fixes`):** "Zabezpečit účet" links email+password or Google to the anonymous account (same user id, so groups stay); "Přihlásit se" on the welcome screen gets back into an existing account on a new phone (clears the local copy and outbox, then syncs). No password reset, no sign-out, no email confirmation yet. Spec/plan in `docs/superpowers/`. Needs `GOOGLE_WEB_CLIENT_ID` in `app.env` plus Google Cloud OAuth clients (web + Android with release and debug SHA-1) and the Google provider in Supabase; until then the Google button fails and email works. Live check: `dart run tool/auth_login_check.dart` (leaves one test user to delete in the Supabase dashboard).
 - **Smaller issues noted in the code review and deferred:**
   - The message shown when a join conflicts (SB409).
   - Dates and time zones.
