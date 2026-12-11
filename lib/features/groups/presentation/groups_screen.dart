@@ -14,6 +14,8 @@ import '../../../core/utils/text_formatter.dart';
 import '../../auth/presentation/onboarding_view.dart';
 import '../../auth/presentation/profile_sheet.dart';
 import '../application/group_providers.dart';
+import '../../auth/application/account_actions.dart';
+import '../../auth/presentation/account_sheet.dart';
 import '../data/invite_repository.dart';
 import 'create_group_sheet.dart';
 import 'group_visuals.dart';
@@ -35,6 +37,72 @@ class GroupsScreen extends ConsumerWidget {
       ),
       data: (user) =>
           user == null ? const OnboardingView() : const _GroupsView(),
+    );
+  }
+}
+
+/// Reminds people with groups and an anonymous account that a lost phone
+/// means lost groups. "Později" hides it for [snooze].
+class SecureNudge extends ConsumerStatefulWidget {
+  static const String snoozeKey = 'secure_nudge_until';
+  static const Duration snooze = Duration(days: 3);
+
+  const SecureNudge({super.key});
+
+  @override
+  ConsumerState<SecureNudge> createState() => _SecureNudgeState();
+}
+
+class _SecureNudgeState extends ConsumerState<SecureNudge> {
+  bool _hidden = false;
+
+  bool _snoozed() {
+    final until = ref
+        .read(sharedPreferencesProvider)
+        .getInt(SecureNudge.snoozeKey);
+    return until != null && DateTime.now().millisecondsSinceEpoch < until;
+  }
+
+  Future<void> _later() async {
+    setState(() => _hidden = true);
+    await ref
+        .read(sharedPreferencesProvider)
+        .setInt(
+          SecureNudge.snoozeKey,
+          DateTime.now().add(SecureNudge.snooze).millisecondsSinceEpoch,
+        );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final account = ref.watch(accountProvider);
+    if (!account.isAnonymous || _hidden || _snoozed()) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: AmberNotice(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Zabezpeč si účet, ať o skupiny nepřijdeš při ztrátě nebo '
+              'výměně telefonu.',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                TextButton(
+                  onPressed: () => showSecureAccountSheet(context),
+                  child: const Text('Zabezpečit'),
+                ),
+                TextButton(onPressed: _later, child: const Text('Později')),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -73,6 +141,7 @@ class _GroupsView extends ConsumerWidget {
                           physics: const AlwaysScrollableScrollPhysics(),
                           padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
                           children: [
+                            const SecureNudge(),
                             _TodaySlip(groups: groups),
                             const SizedBox(height: 26),
                             SectionTitle(

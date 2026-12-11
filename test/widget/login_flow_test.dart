@@ -9,6 +9,7 @@ import 'package:split_bill/features/auth/application/account_actions.dart';
 import 'package:split_bill/features/auth/presentation/account_sheet.dart';
 import 'package:split_bill/features/auth/presentation/onboarding_view.dart';
 import 'package:split_bill/features/groups/application/group_providers.dart';
+import 'package:split_bill/features/groups/presentation/groups_screen.dart';
 
 import '../fakes/in_memory_backend.dart';
 
@@ -165,6 +166,32 @@ void main() {
     expect(find.textContaining('Nepodařilo'), findsNothing);
     expect(find.textContaining('Špatn'), findsNothing);
     expect(container.read(accountProvider).isAnonymous, isTrue);
+  });
+
+  testWidgets('the nudge shows for anonymous accounts and can be snoozed', (
+    tester,
+  ) async {
+    await setUpApp(tester, home: (_) => const Scaffold(body: SecureNudge()));
+    expect(find.textContaining('Zabezpeč si účet'), findsOneWidget);
+
+    await tester.tap(find.text('Později'));
+    await tester.pump();
+    expect(find.textContaining('Zabezpeč si účet'), findsNothing);
+    expect(
+      container.read(sharedPreferencesProvider).getInt(SecureNudge.snoozeKey),
+      greaterThan(DateTime.now().millisecondsSinceEpoch),
+    );
+  });
+
+  testWidgets('the nudge is hidden for a secured account', (tester) async {
+    await setUpApp(tester, home: (_) => const Scaffold(body: SecureNudge()));
+    await tester.runAsync(
+      () => container
+          .read(accountActionsProvider)
+          .secureWithEmail('kaja@seznam.cz', 'heslo1234'),
+    );
+    await tester.pump();
+    expect(find.textContaining('Zabezpeč si účet'), findsNothing);
   });
 
   testWidgets('a secured account shows its email instead of the form', (
