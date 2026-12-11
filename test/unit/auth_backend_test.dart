@@ -99,6 +99,13 @@ void main() {
     expect(api.userId, 'user-2');
   });
 
+  test('signing in with an unknown Google account is refused', () async {
+    api.googleAccount = 'nobody';
+    await expectLater(api.signInWithGoogle(), throwsA(isA<AuthNoAccount>()));
+    expect(api.userId, 'user-1');
+    expect(api.account.isAnonymous, isTrue);
+  });
+
   test('a cancelled Google dialog throws AuthCancelled', () async {
     api.googleAccount = null;
     await expectLater(api.linkGoogle(), throwsA(isA<AuthCancelled>()));

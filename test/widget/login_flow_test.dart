@@ -168,6 +168,54 @@ void main() {
     expect(container.read(accountProvider).isAnonymous, isTrue);
   });
 
+  testWidgets('signing in away from groups asks first', (tester) async {
+    await setUpApp(
+      tester,
+      withProfile: true,
+      withGroup: true,
+      home: (c) => opener(c, signIn: true),
+    );
+    await openSheet(tester);
+    await fill(tester, 'bara@seznam.cz', 'heslo1234');
+
+    await tester.tap(find.widgetWithText(TextButton, 'Přihlásit se'));
+    await tester.pumpAndSettle();
+    expect(find.text('Opravdu se přihlásit?'), findsOneWidget);
+
+    await tester.tap(find.text('Zůstat'));
+    await settle(tester);
+    expect(server.userId, 'user-1');
+    expect(container.read(localStoreProvider).groups.single.name, 'Nákupy');
+
+    await tester.tap(find.widgetWithText(TextButton, 'Přihlásit se'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Přihlásit a odejít'));
+    await settle(tester);
+    expect(server.userId, 'user-2');
+  });
+
+  testWidgets('onboarding adopts an existing account instead of renaming it', (
+    tester,
+  ) async {
+    await setUpApp(tester, home: (_) => const OnboardingView());
+    // This phone's session is Bára's account (e.g. sign-in could not load).
+    server.becomeAnonymous('user-2');
+
+    await tester.enterText(find.byType(TextField).first, 'Úplně jiné');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(TextButton, 'Začít'));
+    await settle(tester);
+
+    final profile = await tester.runAsync(
+      () => container.read(profileProvider.future),
+    );
+    expect(profile!.name, 'Bára');
+    expect(
+      server.calls.where((c) => c.$1 == 'rename_me').toList(),
+      hasLength(1),
+    );
+  });
+
   testWidgets('the nudge shows for anonymous accounts and can be snoozed', (
     tester,
   ) async {

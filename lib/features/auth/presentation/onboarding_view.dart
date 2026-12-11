@@ -34,6 +34,10 @@ class _OnboardingViewState extends ConsumerState<OnboardingView> {
       _error = null;
     });
     try {
+      // This phone may already be signed in to an account that has a name
+      // (a sign-in whose data didn't load): never overwrite it.
+      await ref.read(groupActionsProvider).refresh();
+      if (await ref.read(profileProvider.future) != null) return;
       await ref.read(groupActionsProvider).saveProfile(name: name);
     } on Exception catch (e) {
       // Keep the typed name; they can try again once online.

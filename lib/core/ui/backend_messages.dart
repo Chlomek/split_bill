@@ -9,6 +9,7 @@ const String offlineMessage =
     'Bez připojení k internetu. Zkus to znovu, až budeš online.';
 const String conflictMessage = 'Někdo tenhle výdaj mezitím upravil';
 const String rejectedMessage = 'Nepodařilo se uložit';
+const String authFailedMessage = 'Přihlášení se nepovedlo. Zkus to znovu.';
 
 /// What to tell the user when a server call fails.
 String backendErrorMessage(Object error) => switch (error) {
@@ -16,7 +17,13 @@ String backendErrorMessage(Object error) => switch (error) {
   BackendConflict() => conflictMessage,
   AuthWrongPassword() => 'Špatný e-mail nebo heslo.',
   AuthEmailTaken() => 'Tenhle e-mail už má jiný účet.',
-  AuthIdentityTaken() => 'Tenhle Google účet už má jiný účet v Rozdělto.',
+  AuthIdentityTaken() => 'Tenhle Google účet už patří k jinému účtu.',
+  AuthNoAccount() =>
+    'Tenhle Google účet zatím nemá v Rozdělto žádné skupiny. Zkus jiný '
+        'Google účet, nebo se přihlas e-mailem.',
+  AuthWeakPassword() => 'Heslo je moc slabé. Zkus delší.',
+  AuthInvalidEmail() => 'Tenhle e-mail nejde použít.',
+  AuthRateLimited() => 'Moc pokusů. Zkus to za pár minut.',
   _ => rejectedMessage,
 };
 

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/backend/backend_api.dart';
 import '../../../core/config/theme.dart';
 import '../../../core/ui/backend_messages.dart';
 import '../../../core/ui/receipt_widgets.dart';
+import '../../../core/sync/outbox.dart';
 import '../application/account_actions.dart';
 
 /// "Zabezpečit účet": attach Google or an email and password to the
@@ -49,8 +51,45 @@ class _AccountSheetState extends ConsumerState<_AccountSheet> {
       RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(_email.text.trim()) &&
       _password.text.length >= (_signIn ? 1 : minPassword);
 
+  /// Signing in leaves this phone's groups and unsent receipts behind:
+  /// say so, and let the person back out.
+  Future<bool> _confirmLeave() async {
+    if (!_signIn) return true;
+    final unsent = ref
+        .read(outboxProvider)
+        .entries
+        .where((e) => e.state != OutboxState.sent)
+        .length;
+    if (!ref.read(accountActionsProvider).hasGroups && unsent == 0) {
+      return true;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Opravdu se přihlásit?'),
+        content: Text(
+          'Skupiny na tomhle telefonu patří k nezabezpečenému účtu a po '
+          'přihlášení je neuvidíš.'
+          '${unsent > 0 ? ' Neodeslané účtenky ($unsent) se zahodí.' : ''}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Zůstat'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Přihlásit a odejít'),
+          ),
+        ],
+      ),
+    );
+    return ok ?? false;
+  }
+
   Future<void> _run(Future<void> Function(AccountActions a) action) async {
     if (_busy) return;
+    if (!await _confirmLeave() || !mounted) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -60,6 +99,7 @@ class _AccountSheetState extends ConsumerState<_AccountSheet> {
     final messenger = ScaffoldMessenger.maybeOf(context);
     try {
       await action(actions);
+      TextInput.finishAutofillContext();
       if (!mounted) return;
       Navigator.of(context).pop();
       messenger?.showSnackBar(
@@ -73,7 +113,9 @@ class _AccountSheetState extends ConsumerState<_AccountSheet> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = backendErrorMessage(e);
+        _error = e is BackendRejected
+            ? authFailedMessage
+            : backendErrorMessage(e);
         _taken = e is AuthEmailTaken || e is AuthIdentityTaken;
       });
     }
@@ -100,106 +142,121 @@ class _AccountSheetState extends ConsumerState<_AccountSheet> {
     final hasGroups = ref.read(accountActionsProvider).hasGroups;
 
     return SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SheetHeader(title: _signIn ? 'Přihlásit se' : 'Zabezpečit účet'),
-          const SizedBox(height: 4),
-          Text(
-            _signIn
-                ? 'Máš účet z jiného telefonu? Přihlas se a skupiny se vrátí.'
-                : 'Ať o skupiny nepřijdeš, když ztratíš telefon nebo ho '
-                      'vyměníš.',
-            style: const TextStyle(fontSize: 14, color: AppColors.mutedStrong),
-          ),
-          if (_signIn && hasGroups) ...[
-            const SizedBox(height: 12),
-            const AmberNotice(
-              child: Text(
-                'Tenhle telefon má skupiny pod nezabezpečeným účtem. Po '
-                'přihlášení je neuvidíš.',
-              ),
-            ),
-          ],
-          const SizedBox(height: 16),
-          AppButton(
-            label: _signIn ? 'Přihlásit přes Google' : 'Pokračovat přes Google',
-            kind: AppButtonKind.outline,
-            onPressed: _busy ? null : _google,
-          ),
-          const SizedBox(height: 14),
-          const Center(
-            child: Text(
-              'nebo',
-              style: TextStyle(fontSize: 13, color: AppColors.muted),
-            ),
-          ),
-          const SizedBox(height: 10),
-          const FieldLabel('E-mail'),
-          TextField(
-            key: const Key('account_email'),
-            controller: _email,
-            keyboardType: TextInputType.emailAddress,
-            autocorrect: false,
-            onChanged: (_) => setState(() => _error = null),
-            decoration: const InputDecoration(hintText: 'jmeno@seznam.cz'),
-          ),
-          const SizedBox(height: 12),
-          const FieldLabel('Heslo'),
-          TextField(
-            key: const Key('account_password'),
-            controller: _password,
-            obscureText: !_showPassword,
-            autocorrect: false,
-            enableSuggestions: false,
-            onChanged: (_) => setState(() => _error = null),
-            onSubmitted: (_) => _valid ? _submit() : null,
-            decoration: InputDecoration(
-              hintText: _signIn ? null : 'Aspoň $minPassword znaků',
-              suffixIcon: IconButton(
-                tooltip: _showPassword ? 'Skrýt heslo' : 'Ukázat heslo',
-                icon: Icon(
-                  _showPassword ? Icons.visibility_off : Icons.visibility,
-                  size: 20,
-                ),
-                onPressed: () => setState(() => _showPassword = !_showPassword),
-              ),
-            ),
-          ),
-          if (!_signIn) ...[
-            const SizedBox(height: 6),
-            const Text(
-              'Heslo zatím nejde obnovit, tak si ho zapamatuj. Google tenhle '
-              'problém nemá.',
-              style: TextStyle(fontSize: 12, color: AppColors.muted),
-            ),
-          ],
-          if (_error != null) ...[
-            const SizedBox(height: 12),
+      child: AutofillGroup(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SheetHeader(title: _signIn ? 'Přihlásit se' : 'Zabezpečit účet'),
+            const SizedBox(height: 4),
             Text(
-              _error!,
-              style: const TextStyle(fontSize: 14, color: AppColors.red),
+              _signIn
+                  ? 'Máš účet z jiného telefonu? Přihlas se a skupiny se vrátí.'
+                  : 'Ať o skupiny nepřijdeš, když ztratíš telefon nebo ho '
+                        'vyměníš.',
+              style: const TextStyle(
+                fontSize: 14,
+                color: AppColors.mutedStrong,
+              ),
             ),
-            if (_taken)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  onPressed: () => setState(() {
-                    _signIn = true;
-                    _error = null;
-                    _taken = false;
-                  }),
-                  child: const Text('Přihlásit se do něj'),
+            if (_signIn && hasGroups) ...[
+              const SizedBox(height: 12),
+              const AmberNotice(
+                child: Text(
+                  'Tenhle telefon má skupiny pod nezabezpečeným účtem. Po '
+                  'přihlášení je neuvidíš.',
                 ),
               ),
+            ],
+            const SizedBox(height: 16),
+            AppButton(
+              label: _signIn
+                  ? 'Přihlásit přes Google'
+                  : 'Pokračovat přes Google',
+              kind: AppButtonKind.outline,
+              onPressed: _busy ? null : _google,
+            ),
+            const SizedBox(height: 14),
+            const Center(
+              child: Text(
+                'nebo',
+                style: TextStyle(fontSize: 13, color: AppColors.muted),
+              ),
+            ),
+            const SizedBox(height: 10),
+            const FieldLabel('E-mail'),
+            TextField(
+              key: const Key('account_email'),
+              controller: _email,
+              autofillHints: const [AutofillHints.email],
+              textInputAction: TextInputAction.next,
+              keyboardType: TextInputType.emailAddress,
+              autocorrect: false,
+              onChanged: (_) => setState(() => _error = null),
+              decoration: const InputDecoration(hintText: 'jmeno@seznam.cz'),
+            ),
+            const SizedBox(height: 12),
+            const FieldLabel('Heslo'),
+            TextField(
+              key: const Key('account_password'),
+              controller: _password,
+              autofillHints: [
+                _signIn ? AutofillHints.password : AutofillHints.newPassword,
+              ],
+              textInputAction: TextInputAction.done,
+              obscureText: !_showPassword,
+              autocorrect: false,
+              enableSuggestions: false,
+              onChanged: (_) => setState(() => _error = null),
+              onSubmitted: (_) => _valid ? _submit() : null,
+              decoration: InputDecoration(
+                hintText: _signIn ? null : 'Aspoň $minPassword znaků',
+                suffixIcon: IconButton(
+                  tooltip: _showPassword ? 'Skrýt heslo' : 'Ukázat heslo',
+                  icon: Icon(
+                    _showPassword ? Icons.visibility_off : Icons.visibility,
+                    size: 20,
+                  ),
+                  onPressed: () =>
+                      setState(() => _showPassword = !_showPassword),
+                ),
+              ),
+            ),
+            if (!_signIn) ...[
+              const SizedBox(height: 6),
+              const Text(
+                'Heslo zatím nejde obnovit, tak si ho zapamatuj. Google tenhle '
+                'problém nemá.',
+                style: TextStyle(fontSize: 12, color: AppColors.muted),
+              ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _error!,
+                style: const TextStyle(fontSize: 14, color: AppColors.red),
+              ),
+              if (_taken)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: () => setState(() {
+                      _signIn = true;
+                      _password.clear();
+                      _error = null;
+                      _taken = false;
+                    }),
+                    child: const Text('Přihlásit se do něj'),
+                  ),
+                ),
+            ],
+            const SizedBox(height: 16),
+            AppButton(
+              label: _signIn ? 'Přihlásit se' : 'Zabezpečit',
+              onPressed: _valid && !_busy ? _submit : null,
+            ),
           ],
-          const SizedBox(height: 16),
-          AppButton(
-            label: _signIn ? 'Přihlásit se' : 'Zabezpečit',
-            onPressed: _valid && !_busy ? _submit : null,
-          ),
-        ],
+        ),
       ),
     );
   }

@@ -6,7 +6,6 @@ import '../../../core/storage/local_store.dart';
 import '../../../core/sync/migration_service.dart';
 import '../../../core/sync/outbox.dart';
 import '../../groups/application/group_providers.dart';
-import '../domain/user_profile.dart';
 
 /// Whether the account can be recovered (email or Google attached) or is
 /// still anonymous. Updated by [AccountActions].
@@ -47,40 +46,40 @@ class AccountActions {
   void _publish() => _ref.read(accountProvider.notifier).state = _api.account;
 
   Future<void> _signedIn(Future<void> Function() signIn) async {
-    final before = _api.userId;
-    await signIn(); // Fails without changing anything.
-    _publish();
-    if (_api.userId == before) return;
-
-    // Another account: forget the old one completely, then load this one.
-    await _ref.read(outboxProvider).clear();
-    final store = _ref.read(localStoreProvider);
-    store.clearGroupData();
-    await store.save();
-    // The phone-only version's backup belongs to the old account.
-    await _ref
-        .read(sharedPreferencesProvider)
-        .setBool(MigrationService.doneKey, true);
+    final outbox = _ref.read(outboxProvider);
+    final sync = _ref.read(syncServiceProvider);
+    // Nothing of the old account may be sent, or applied, under the new one.
+    await outbox.pause();
     try {
-      await _ref.read(syncServiceProvider).refresh();
-    } on BackendOffline {
-      // The next refresh fills it in.
-    }
+      final before = _api.userId;
+      sync.reset();
+      await signIn(); // Fails without changing anything.
+      _publish();
+      if (_api.userId == before) return;
 
-    final me = _api.userId;
-    final mine = store.members.where((m) => m.userId == me).firstOrNull;
-    if (me != null && mine != null && mine.displayName.isNotEmpty) {
-      store.profile = UserProfile(
-        id: me,
-        email: _api.account.email ?? '',
-        name: mine.displayName,
-        createdAt: DateTime.now(),
-      );
+      // Another account: forget the old one completely, then load this one.
+      await outbox.clear();
+      final store = _ref.read(localStoreProvider);
+      store.clearGroupData();
       await store.save();
+      // The phone-only version's backup belongs to the old account.
+      await _ref
+          .read(sharedPreferencesProvider)
+          .setBool(MigrationService.doneKey, true);
+      sync.reset();
+      try {
+        await sync.refresh();
+      } on Exception {
+        // Signed in anyway; the next refresh fills the groups in.
+      } finally {
+        await _ref.read(groupActionsProvider).adoptExistingProfile();
+        _ref.invalidate(profileProvider);
+        _ref.invalidate(groupDetailProvider);
+        _ref.invalidate(groupListProvider);
+      }
+    } finally {
+      outbox.resume();
     }
-    _ref.invalidate(profileProvider);
-    _ref.invalidate(groupDetailProvider);
-    _ref.invalidate(groupListProvider);
   }
 }
 

@@ -26,6 +26,10 @@ class SyncService {
   SyncService(this._api, this._store, {void Function(SyncStatus)? onStatus})
     : _onStatus = onStatus;
 
+  /// Forgets refreshes already on their way: their answers belong to a
+  /// previous account and must not be applied. Call when the account changes.
+  void reset() => _applied = ++_started;
+
   /// Replaces the local copy with the server's data. Rethrows
   /// [BackendOffline], leaving the copy as it was.
   Future<void> refresh() async {

@@ -51,6 +51,31 @@ class AuthIdentityTaken implements Exception {
   String toString() => 'AuthIdentityTaken';
 }
 
+/// That Google account has no Rozdělto account yet (signing in would only
+/// have made a new empty one).
+class AuthNoAccount implements Exception {
+  @override
+  String toString() => 'AuthNoAccount';
+}
+
+/// The server finds the password too weak.
+class AuthWeakPassword implements Exception {
+  @override
+  String toString() => 'AuthWeakPassword';
+}
+
+/// The server doesn't accept this email address.
+class AuthInvalidEmail implements Exception {
+  @override
+  String toString() => 'AuthInvalidEmail';
+}
+
+/// Too many sign-in attempts or emails; try again later.
+class AuthRateLimited implements Exception {
+  @override
+  String toString() => 'AuthRateLimited';
+}
+
 /// How the signed-in account can be recovered.
 class AccountInfo {
   /// No email or Google account attached: lost with the phone.

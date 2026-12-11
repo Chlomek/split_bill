@@ -108,8 +108,9 @@ class FakeBackendApi implements BackendApi {
     _need();
     final google = googleAccount;
     if (google == null) throw AuthCancelled();
-    // An unknown Google account becomes a new, empty user, as on the server.
-    userId = googleAccounts.putIfAbsent(google, () => 'user-g-$google');
+    final owner = googleAccounts[google];
+    if (owner == null) throw AuthNoAccount();
+    userId = owner;
     _provider = 'google';
     _email = null;
     _anonymous = false;

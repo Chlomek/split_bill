@@ -550,6 +550,30 @@ class GroupActions {
     _refresh();
   }
 
+  /// After signing in to an account on this phone, its profile is rebuilt
+  /// from the member row the server has. Without one (the sign-in's refresh
+  /// failed) the app would ask for a name and overwrite the real one.
+  /// Returns whether a profile was made.
+  Future<bool> adoptExistingProfile() async {
+    final store = _ref.read(localStoreProvider);
+    final api = _ref.read(backendApiProvider);
+    final me = api.userId;
+    if (store.profile != null || me == null) return false;
+    final mine = store.members
+        .where((m) => m.userId == me && m.displayName.isNotEmpty)
+        .firstOrNull;
+    if (mine == null) return false;
+    store.profile = UserProfile(
+      id: me,
+      email: api.account.email ?? '',
+      name: mine.displayName,
+      createdAt: DateTime.now(),
+    );
+    await store.save();
+    _ref.invalidate(profileProvider);
+    return true;
+  }
+
   /// Drops a failed entry from this phone ("Zahodit").
   Future<void> discardUnsaved(String id) async {
     await _ref.read(outboxProvider).discard(id);
@@ -565,6 +589,7 @@ class GroupActions {
       }
       await _ref.read(outboxProvider).flush();
       await _ref.read(syncServiceProvider).refresh();
+      await adoptExistingProfile();
     } on Exception {
       // Shown through syncStatusProvider.
     }

@@ -157,4 +157,68 @@ void main() {
     expect(server.userId, 'user-1');
     expect(groupNames(), ['Nákupy']);
   });
+
+  test('sync refused after the switch: no stale groups, and a later '
+      'refresh restores the name', () async {
+    await seedOtherUser();
+    server.fail('get_my_data', BackendRejected('500', 'boom'));
+
+    await account().signInWithEmail('bara@seznam.cz', 'heslo1234');
+
+    expect(server.userId, 'user-2');
+    expect(groupNames(), isEmpty);
+    expect(await container.read(profileProvider.future), isNull);
+    expect(container.read(accountProvider).email, 'bara@seznam.cz');
+
+    await container.read(groupActionsProvider).refresh();
+
+    expect(groupNames(), ['Pacienti']);
+    expect((await container.read(profileProvider.future))!.name, 'Bára');
+  });
+
+  test(
+    'adoptExistingProfile rebuilds the profile from the member row',
+    () async {
+      await seedOtherUser();
+      server.offline = false;
+      await account().signInWithEmail('bara@seznam.cz', 'heslo1234');
+      final store = container.read(localStoreProvider);
+      store.profile = null;
+
+      final adopted = await container
+          .read(groupActionsProvider)
+          .adoptExistingProfile();
+
+      expect(adopted, isTrue);
+      expect(store.profile!.name, 'Bára');
+    },
+  );
+
+  test(
+    'a failed sign-in does not stop the outbox from sending later',
+    () async {
+      await seedOtherUser();
+      server.offline = true;
+      final store = container.read(localStoreProvider);
+      final me = store.members.first.id;
+      await container
+          .read(groupActionsProvider)
+          .addExpense(
+            groupId: store.groups.single.id,
+            title: 'Albert',
+            paidByMemberId: me,
+            shares: {me: 10},
+          );
+      server.offline = false;
+
+      await expectLater(
+        account().signInWithEmail('bara@seznam.cz', 'spatne-heslo'),
+        throwsA(isA<AuthWrongPassword>()),
+      );
+      await container.read(outboxProvider).idle;
+      await container.read(outboxProvider).flush();
+
+      expect(server.expenses, hasLength(1));
+    },
+  );
 }

@@ -39,7 +39,7 @@ class SupabaseBackendApi implements BackendApi {
         await _client.auth
             .updateUser(UserAttributes(email: email, password: password))
             .timeout(callTimeout);
-        await _client.auth.refreshSession();
+        await _refreshQuietly();
       });
 
   @override
@@ -53,7 +53,7 @@ class SupabaseBackendApi implements BackendApi {
             accessToken: tokens.accessToken,
           )
           .timeout(callTimeout);
-      await _client.auth.refreshSession();
+      await _refreshQuietly();
     });
   }
 
@@ -64,10 +64,21 @@ class SupabaseBackendApi implements BackendApi {
         .timeout(callTimeout),
   );
 
+  /// The linking already succeeded and updated the current user; a failed
+  /// refresh must not turn that into a reported failure (a retry would fail).
+  Future<void> _refreshQuietly() async {
+    try {
+      await _client.auth.refreshSession().timeout(callTimeout);
+    } on Object {
+      // The next automatic refresh picks it up.
+    }
+  }
+
   @override
   Future<void> signInWithGoogle() async {
     final tokens = await _google.signIn();
-    await guard(
+    final previous = _client.auth.currentSession?.refreshToken;
+    final response = await guard(
       () => _client.auth
           .signInWithIdToken(
             provider: OAuthProvider.google,
@@ -76,6 +87,18 @@ class SupabaseBackendApi implements BackendApi {
           )
           .timeout(callTimeout),
     );
+    // Supabase makes a new, empty user for a Google account it has not seen.
+    // That is not "signing in": go back to the account we had.
+    final created = DateTime.tryParse(response.user?.createdAt ?? '');
+    final isNew =
+        created != null &&
+        DateTime.now().toUtc().difference(created.toUtc()).inSeconds.abs() < 60;
+    if (isNew) {
+      if (previous != null) {
+        await guard(() => _client.auth.setSession(previous));
+      }
+      throw AuthNoAccount();
+    }
   }
 
   @override
@@ -128,6 +151,10 @@ class SupabaseBackendApi implements BackendApi {
         'email_exists' || 'user_already_exists' => AuthEmailTaken(),
         'identity_already_exists' => AuthIdentityTaken(),
         'invalid_credentials' => AuthWrongPassword(),
+        'weak_password' => AuthWeakPassword(),
+        'email_address_invalid' => AuthInvalidEmail(),
+        'over_request_rate_limit' ||
+        'over_email_send_rate_limit' => AuthRateLimited(),
         _ => BackendRejected(e.code ?? 'auth', e.message),
       };
     }

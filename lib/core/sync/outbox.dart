@@ -135,7 +135,24 @@ class Outbox {
   /// Sends waiting entries in order. Only one flush runs at a time; one
   /// asked for while another runs makes that one go round again, so an
   /// entry added meanwhile is not left waiting.
+  /// While paused nothing is sent (an account switch is in progress).
+  bool _paused = false;
+
+  /// Stops sending and waits for a send in progress to end.
+  Future<void> pause() async {
+    _paused = true;
+    _timer?.cancel();
+    await idle;
+  }
+
+  /// Sends what is waiting again.
+  void resume() {
+    _paused = false;
+    flush();
+  }
+
   Future<void> flush() {
+    if (_paused) return Future.value();
     _dirty = true;
     return _flushing ??= _loop().whenComplete(() => _flushing = null);
   }
@@ -154,6 +171,7 @@ class Outbox {
   Future<void> _flush() async {
     _timer?.cancel();
     for (final entry in List.of(_entries)) {
+      if (_paused) break;
       if (entry.state != OutboxState.waiting) continue;
       try {
         await _send(entry);
