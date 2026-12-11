@@ -5,6 +5,7 @@ import '../../../core/config/theme.dart';
 import '../../../core/ui/backend_messages.dart';
 import '../../../core/ui/receipt_widgets.dart';
 import '../../groups/application/group_providers.dart';
+import 'account_sheet.dart';
 
 /// First-launch screen: guest mode only needs a display name.
 class OnboardingView extends ConsumerStatefulWidget {
@@ -112,12 +113,22 @@ class _OnboardingViewState extends ConsumerState<OnboardingView> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-              child: SizedBox(
-                width: double.infinity,
-                child: AppButton(
-                  label: 'Začít',
-                  onPressed: canContinue ? _continue : null,
-                ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: double.infinity,
+                    child: AppButton(
+                      label: 'Začít',
+                      onPressed: canContinue ? _continue : null,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  TextButton(
+                    onPressed: _saving ? null : () => showSignInSheet(context),
+                    child: const Text('Už mám účet · Přihlásit se'),
+                  ),
+                ],
               ),
             ),
           ],
