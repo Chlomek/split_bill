@@ -105,6 +105,8 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
   /// The lines and assignments as they were when an existing expense was
   /// opened, to tell what this person changed if someone else saves first.
   List<MergeLine>? _original;
+  String? _originalPayer;
+  String? _originalTitle;
 
   String _selected = '';
   String? _payer;
@@ -154,6 +156,8 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
           ),
       };
       _original = _mergeView(_lines, _assign);
+      _originalPayer = _payer;
+      _originalTitle = _title;
     } else {
       final merchant = scan?.merchantName?.trim() ?? '';
       if (merchant.isNotEmpty) _title = merchant;
@@ -603,6 +607,15 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
       latest: latest,
     );
     if (mergedAssign == null) return null;
+    // Keep someone else's change of payer or title unless this person
+    // changed it too, in which case don't guess.
+    final payer = AssignmentMerge.field(
+      _originalPayer,
+      _payer,
+      expense.paidByMemberId,
+    );
+    final title = AssignmentMerge.field(_originalTitle, _title, expense.title);
+    if (!payer.ok || !title.ok) return null;
 
     final nextLines = [
       for (final i in items)
@@ -625,6 +638,10 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
     );
     _editing = expense;
     _original = latest;
+    _originalPayer = expense.paidByMemberId;
+    _originalTitle = expense.title;
+    _payer = payer.value;
+    _title = title.value ?? _title;
     if (mounted) {
       setState(() {
         _lines = nextLines.map((l) => l.copy()).toList();

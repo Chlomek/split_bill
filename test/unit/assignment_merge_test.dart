@@ -125,4 +125,18 @@ void main() {
     expect(merged![0].pieces, {'B': 1});
     expect(merged[1].pieces, {'A': 2});
   });
+
+  test(
+    'field: takes theirs unless I changed it; both changed is a conflict',
+    () {
+      // I didn't change the payer, they did: theirs wins.
+      expect(AssignmentMerge.field('A', 'A', 'B'), (ok: true, value: 'B'));
+      // I changed it, they didn't: mine wins.
+      expect(AssignmentMerge.field('A', 'C', 'A'), (ok: true, value: 'C'));
+      // Both changed it to the same value.
+      expect(AssignmentMerge.field('A', 'C', 'C'), (ok: true, value: 'C'));
+      // Both changed it differently: no automatic merge.
+      expect(AssignmentMerge.field('A', 'C', 'B').ok, isFalse);
+    },
+  );
 }

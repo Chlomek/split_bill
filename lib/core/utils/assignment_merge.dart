@@ -64,6 +64,15 @@ class AssignmentMerge {
     return result;
   }
 
+  /// Three-way merge of one field of the expense (payer, title): mine if I
+  /// changed it, otherwise the latest. [ok] is false when both of us changed
+  /// it to different values, and the merge should not guess.
+  static ({bool ok, T value}) field<T>(T original, T mine, T latest) {
+    if (mine == original) return (ok: true, value: latest);
+    if (latest == original || latest == mine) return (ok: true, value: mine);
+    return (ok: false, value: latest);
+  }
+
   static LineAssignment _mergeLine(
     LineAssignment original,
     LineAssignment mine,
