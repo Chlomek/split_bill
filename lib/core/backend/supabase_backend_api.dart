@@ -6,12 +6,77 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'backend_api.dart';
+import 'google_auth.dart';
 
 /// [BackendApi] on the Supabase client set up in `main()`.
 class SupabaseBackendApi implements BackendApi {
   static const Duration callTimeout = Duration(seconds: 15);
 
+  final GoogleAuth _google;
+
+  SupabaseBackendApi({GoogleAuth? google})
+    : _google = google ?? GoogleSignInAuth();
+
   SupabaseClient get _client => Supabase.instance.client;
+
+  @override
+  AccountInfo get account {
+    final user = _client.auth.currentUser;
+    if (user == null || user.isAnonymous) {
+      return const AccountInfo(isAnonymous: true);
+    }
+    final google = user.identities?.any((i) => i.provider == 'google') ?? false;
+    return AccountInfo(
+      isAnonymous: false,
+      email: user.email,
+      provider: google ? 'google' : 'email',
+    );
+  }
+
+  @override
+  Future<void> linkEmailPassword(String email, String password) =>
+      guard(() async {
+        await _client.auth
+            .updateUser(UserAttributes(email: email, password: password))
+            .timeout(callTimeout);
+        await _client.auth.refreshSession();
+      });
+
+  @override
+  Future<void> linkGoogle() async {
+    final tokens = await _google.signIn();
+    await guard(() async {
+      await _client.auth
+          .linkIdentityWithIdToken(
+            provider: OAuthProvider.google,
+            idToken: tokens.idToken,
+            accessToken: tokens.accessToken,
+          )
+          .timeout(callTimeout);
+      await _client.auth.refreshSession();
+    });
+  }
+
+  @override
+  Future<void> signInWithPassword(String email, String password) => guard(
+    () => _client.auth
+        .signInWithPassword(email: email, password: password)
+        .timeout(callTimeout),
+  );
+
+  @override
+  Future<void> signInWithGoogle() async {
+    final tokens = await _google.signIn();
+    await guard(
+      () => _client.auth
+          .signInWithIdToken(
+            provider: OAuthProvider.google,
+            idToken: tokens.idToken,
+            accessToken: tokens.accessToken,
+          )
+          .timeout(callTimeout),
+    );
+  }
 
   @override
   String? get userId {
@@ -59,7 +124,12 @@ class SupabaseBackendApi implements BackendApi {
       if (_temporary(e.code)) throw BackendOffline();
       throw BackendRejected(e.code ?? '', e.message);
     } on AuthException catch (e) {
-      throw BackendRejected(e.code ?? 'auth', e.message);
+      throw switch (e.code) {
+        'email_exists' || 'user_already_exists' => AuthEmailTaken(),
+        'identity_already_exists' => AuthIdentityTaken(),
+        'invalid_credentials' => AuthWrongPassword(),
+        _ => BackendRejected(e.code ?? 'auth', e.message),
+      };
     }
   }
 

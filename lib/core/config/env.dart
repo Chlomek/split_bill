@@ -19,6 +19,11 @@ class Env {
   static String get supabaseAnonKey =>
       dotenv.env['SUPABASE_ANON_KEY'] ?? 'placeholder-anon-key';
 
+  /// The web OAuth client id from Google Cloud (not a secret, but kept out of
+  /// git with the rest of app.env).
+  static String get googleWebClientId =>
+      dotenv.env['GOOGLE_WEB_CLIENT_ID'] ?? '';
+
   static String get appDomain => dotenv.env['APP_DOMAIN'] ?? 'splitbill.app';
 
   static String get revenueCatAppleApiKey =>

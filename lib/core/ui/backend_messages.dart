@@ -14,6 +14,9 @@ const String rejectedMessage = 'Nepodařilo se uložit';
 String backendErrorMessage(Object error) => switch (error) {
   BackendOffline() => offlineMessage,
   BackendConflict() => conflictMessage,
+  AuthWrongPassword() => 'Špatný e-mail nebo heslo.',
+  AuthEmailTaken() => 'Tenhle e-mail už má jiný účet.',
+  AuthIdentityTaken() => 'Tenhle Google účet už má jiný účet v Rozdělto.',
   _ => rejectedMessage,
 };
 
