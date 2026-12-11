@@ -56,6 +56,14 @@ class FakeBackendApi implements BackendApi {
   AccountInfo get account =>
       AccountInfo(isAnonymous: _anonymous, email: _email, provider: _provider);
 
+  static int _anonymousCount = 0;
+
+  @override
+  Future<void> signOut() async {
+    _need();
+    becomeAnonymous('user-anon-${++_anonymousCount}');
+  }
+
   /// Test helper: act as another, anonymous user of the same server.
   void becomeAnonymous(String id) {
     userId = id;

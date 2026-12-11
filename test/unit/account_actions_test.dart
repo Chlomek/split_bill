@@ -6,6 +6,7 @@ import 'package:split_bill/core/backend/backend_api.dart';
 import 'package:split_bill/core/storage/local_store.dart';
 import 'package:split_bill/core/sync/outbox.dart';
 import 'package:split_bill/features/auth/application/account_actions.dart';
+import 'package:split_bill/features/auth/data/profile_repository.dart';
 import 'package:split_bill/features/groups/application/group_providers.dart';
 
 import '../fakes/in_memory_backend.dart';
@@ -219,6 +220,46 @@ void main() {
       await container.read(outboxProvider).flush();
 
       expect(server.expenses, hasLength(1));
+    },
+  );
+
+  test('signOut forgets this phone but the account keeps its groups', () async {
+    await account().secureWithEmail('kaja@seznam.cz', 'heslo1234');
+    await container
+        .read(profileRepositoryProvider)
+        .setIban('CZ6508000000192000145399');
+
+    await account().signOut();
+
+    expect(container.read(accountProvider).isAnonymous, isTrue);
+    expect(server.userId, isNot('user-1'));
+    expect(groupNames(), isEmpty);
+    expect(await container.read(profileProvider.future), isNull);
+    expect(await container.read(ibanProvider.future), isNull);
+    expect(container.read(outboxProvider).entries, isEmpty);
+
+    // Signing back in brings everything back.
+    await account().signInWithEmail('kaja@seznam.cz', 'heslo1234');
+    expect(groupNames(), ['Nákupy']);
+    expect((await container.read(profileProvider.future))!.name, 'Kája');
+  });
+
+  test('signOut offline changes nothing', () async {
+    await account().secureWithEmail('kaja@seznam.cz', 'heslo1234');
+    server.offline = true;
+
+    await expectLater(account().signOut(), throwsA(isA<BackendOffline>()));
+
+    expect(server.userId, 'user-1');
+    expect(groupNames(), ['Nákupy']);
+    expect(container.read(accountProvider).isAnonymous, isFalse);
+  });
+
+  test(
+    'an anonymous account cannot sign out (it would lose its groups)',
+    () async {
+      await expectLater(account().signOut(), throwsA(isA<StateError>()));
+      expect(groupNames(), ['Nákupy']);
     },
   );
 }

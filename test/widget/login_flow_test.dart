@@ -216,6 +216,39 @@ void main() {
     );
   });
 
+  testWidgets('a secured account can sign out, after a confirmation', (
+    tester,
+  ) async {
+    await setUpApp(tester, withProfile: true, withGroup: true, home: opener);
+    await tester.runAsync(
+      () => container
+          .read(accountActionsProvider)
+          .secureWithEmail('kaja@seznam.cz', 'heslo1234'),
+    );
+    await openSheet(tester);
+
+    await tester.tap(find.text('Odhlásit se'));
+    await tester.pumpAndSettle();
+    expect(find.text('Opravdu se odhlásit?'), findsOneWidget);
+
+    await tester.tap(find.text('Zůstat'));
+    await settle(tester);
+    expect(container.read(accountProvider).isAnonymous, isFalse);
+
+    await tester.tap(find.text('Odhlásit se'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Odhlásit'));
+    await settle(tester);
+    expect(container.read(accountProvider).isAnonymous, isTrue);
+    expect(container.read(localStoreProvider).groups, isEmpty);
+  });
+
+  testWidgets('an anonymous account has no sign-out', (tester) async {
+    await setUpApp(tester, withProfile: true, home: opener);
+    await openSheet(tester);
+    expect(find.text('Odhlásit se'), findsNothing);
+  });
+
   testWidgets('the nudge shows for anonymous accounts and can be snoozed', (
     tester,
   ) async {

@@ -87,7 +87,10 @@ class _AccountSheetState extends ConsumerState<_AccountSheet> {
     return ok ?? false;
   }
 
-  Future<void> _run(Future<void> Function(AccountActions a) action) async {
+  Future<void> _run(
+    Future<void> Function(AccountActions a) action, {
+    String? done,
+  }) async {
     if (_busy) return;
     if (!await _confirmLeave() || !mounted) return;
     setState(() {
@@ -104,7 +107,9 @@ class _AccountSheetState extends ConsumerState<_AccountSheet> {
       Navigator.of(context).pop();
       messenger?.showSnackBar(
         SnackBar(
-          content: Text(_signIn ? 'Přihlášeno.' : 'Účet je zabezpečený.'),
+          content: Text(
+            done ?? (_signIn ? 'Přihlášeno.' : 'Účet je zabezpečený.'),
+          ),
         ),
       );
     } on AuthCancelled {
@@ -119,6 +124,39 @@ class _AccountSheetState extends ConsumerState<_AccountSheet> {
         _taken = e is AuthEmailTaken || e is AuthIdentityTaken;
       });
     }
+  }
+
+  /// Signing out keeps the account on the server and wipes this phone's
+  /// copy; say so, and what is lost (receipts not yet sent).
+  Future<void> _signOut() async {
+    final unsent = ref
+        .read(outboxProvider)
+        .entries
+        .where((e) => e.state != OutboxState.sent)
+        .length;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Opravdu se odhlásit?'),
+        content: Text(
+          'Skupiny zůstanou v tvém účtu a po přihlášení se vrátí. Na tomhle '
+          'telefonu zmizí.'
+          '${unsent > 0 ? ' Neodeslané účtenky ($unsent) se zahodí.' : ''}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Zůstat'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Odhlásit'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await _run((a) => a.signOut(), done: 'Odhlášeno.');
   }
 
   void _submit() {
@@ -288,6 +326,14 @@ class _AccountSheetState extends ConsumerState<_AccountSheet> {
           label: 'Hotovo',
           kind: AppButtonKind.outline,
           onPressed: () => Navigator.of(context).pop(),
+        ),
+        const SizedBox(height: 4),
+        TextButton(
+          onPressed: _busy ? null : _signOut,
+          child: const Text(
+            'Odhlásit se',
+            style: TextStyle(color: AppColors.red),
+          ),
         ),
       ],
     );

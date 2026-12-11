@@ -64,6 +64,12 @@ class SupabaseBackendApi implements BackendApi {
         .timeout(callTimeout),
   );
 
+  @override
+  Future<void> signOut() => guard(() async {
+    await _client.auth.signOut().timeout(callTimeout);
+    await _client.auth.signInAnonymously().timeout(callTimeout);
+  });
+
   /// The linking already succeeded and updated the current user; a failed
   /// refresh must not turn that into a reported failure (a retry would fail).
   Future<void> _refreshQuietly() async {

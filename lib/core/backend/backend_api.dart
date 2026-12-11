@@ -112,6 +112,11 @@ abstract class BackendApi {
   /// [AuthWrongPassword], [BackendOffline].
   Future<void> signInWithPassword(String email, String password);
 
+  /// Signs out and starts a new anonymous session, so the app keeps working
+  /// (the signed-out account stays on the server). Throws [BackendOffline]
+  /// without changing anything.
+  Future<void> signOut();
+
   /// Signs in with a Google account. Throws [AuthCancelled], [BackendOffline].
   Future<void> signInWithGoogle();
 

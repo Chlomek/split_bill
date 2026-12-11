@@ -126,4 +126,29 @@ void main() {
     );
     expect(api.account.isAnonymous, isTrue);
   });
+
+  test('signOut leaves a new, anonymous user', () async {
+    await api.linkEmailPassword('a@b.cz', 'heslo1234');
+    final id = api.userId;
+
+    await api.signOut();
+
+    expect(api.userId, isNot(id));
+    expect(api.userId, isNotNull);
+    expect(api.account.isAnonymous, isTrue);
+    expect(api.account.email, isNull);
+    // The old account is untouched on the server.
+    await api.signInWithPassword('a@b.cz', 'heslo1234');
+    expect(api.userId, id);
+  });
+
+  test('signOut offline throws BackendOffline and changes nothing', () async {
+    await api.linkEmailPassword('a@b.cz', 'heslo1234');
+    final id = api.userId;
+    api.offline = true;
+
+    await expectLater(api.signOut(), throwsA(isA<BackendOffline>()));
+    expect(api.userId, id);
+    expect(api.account.isAnonymous, isFalse);
+  });
 }

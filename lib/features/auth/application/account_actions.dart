@@ -6,6 +6,7 @@ import '../../../core/storage/local_store.dart';
 import '../../../core/sync/migration_service.dart';
 import '../../../core/sync/outbox.dart';
 import '../../groups/application/group_providers.dart';
+import '../data/profile_repository.dart';
 
 /// Whether the account can be recovered (email or Google attached) or is
 /// still anonymous. Updated by [AccountActions].
@@ -45,6 +46,46 @@ class AccountActions {
 
   void _publish() => _ref.read(accountProvider.notifier).state = _api.account;
 
+  /// Signs out of a secured account. The account and its groups stay on the
+  /// server; this phone forgets them, and a new anonymous session starts.
+  /// An anonymous account can't sign out: nothing could bring it back.
+  Future<void> signOut() async {
+    if (_api.account.isAnonymous) {
+      throw StateError('An anonymous account cannot sign out.');
+    }
+    final outbox = _ref.read(outboxProvider);
+    final sync = _ref.read(syncServiceProvider);
+    await outbox.pause();
+    try {
+      sync.reset();
+      await _api.signOut(); // Fails without changing anything.
+      _publish();
+      await _forgetThisPhone();
+      sync.reset();
+      _ref.invalidate(profileProvider);
+      _ref.invalidate(groupDetailProvider);
+      _ref.invalidate(groupListProvider);
+    } finally {
+      outbox.resume();
+    }
+  }
+
+  /// Drops everything of the previous account from this phone: unsent
+  /// receipts, the copy of its groups, the profile and the IBAN (the QR
+  /// payments would otherwise ask for the previous person's account).
+  Future<void> _forgetThisPhone() async {
+    await _ref.read(outboxProvider).clear();
+    final store = _ref.read(localStoreProvider);
+    store.clearGroupData();
+    await store.save();
+    await _ref.read(profileRepositoryProvider).setIban(null);
+    _ref.invalidate(ibanProvider);
+    // The phone-only version's backup belongs to the old account.
+    await _ref
+        .read(sharedPreferencesProvider)
+        .setBool(MigrationService.doneKey, true);
+  }
+
   Future<void> _signedIn(Future<void> Function() signIn) async {
     final outbox = _ref.read(outboxProvider);
     final sync = _ref.read(syncServiceProvider);
@@ -58,14 +99,7 @@ class AccountActions {
       if (_api.userId == before) return;
 
       // Another account: forget the old one completely, then load this one.
-      await outbox.clear();
-      final store = _ref.read(localStoreProvider);
-      store.clearGroupData();
-      await store.save();
-      // The phone-only version's backup belongs to the old account.
-      await _ref
-          .read(sharedPreferencesProvider)
-          .setBool(MigrationService.doneKey, true);
+      await _forgetThisPhone();
       sync.reset();
       try {
         await sync.refresh();
