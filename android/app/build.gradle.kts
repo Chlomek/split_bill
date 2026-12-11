@@ -52,6 +52,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Installs next to the release app instead of replacing it:
+            // a different signing key would make Android uninstall the
+            // release app (and its data) first.
+            applicationIdSuffix = ".debug"
+        }
         release {
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
