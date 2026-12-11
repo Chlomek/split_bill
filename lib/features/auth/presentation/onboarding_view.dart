@@ -68,7 +68,7 @@ class _OnboardingViewState extends ConsumerState<OnboardingView> {
                     child: Column(
                       children: [
                         Text(
-                          'SPLIT BILL',
+                          'ROZDĚLTO',
                           style: AppFonts.money(
                             size: 13,
                             color: AppColors.muted,

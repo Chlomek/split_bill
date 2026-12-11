@@ -42,7 +42,7 @@ class _SplitBillAppState extends ConsumerState<SplitBillApp>
   @override
   Widget build(BuildContext context) {
     return MaterialApp.router(
-      title: 'Split Bill',
+      title: 'Rozdělto',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       // The receipt-on-paper design is light only.

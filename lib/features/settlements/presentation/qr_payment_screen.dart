@@ -289,11 +289,14 @@ class _QrPaymentScreenState extends ConsumerState<QrPaymentScreen> {
     String iban,
   ) async {
     final account = IbanValidator.toCzechAccount(iban);
-    final text =
-        'Platba pro Split Bill: ${CurrencyFormatter.format(debt.amount)}\n'
-        '${account != null ? 'Účet: $account\n' : ''}'
-        'IBAN: ${IbanValidator.pretty(iban)}\n'
-        'Zpráva: ${_message(detail, debt)}';
+    final text = QrPaymentService.shareText(
+      debtorName: detail.memberName(debt.fromMemberId),
+      groupName: detail.group.name,
+      amount: CurrencyFormatter.format(debt.amount),
+      account: account,
+      iban: IbanValidator.pretty(iban),
+      message: _message(detail, debt),
+    );
 
     final files = <XFile>[];
     try {
@@ -304,7 +307,7 @@ class _QrPaymentScreenState extends ConsumerState<QrPaymentScreen> {
           currency: debt.currency,
           message: _message(detail, debt),
         ),
-        heading: 'Split Bill · ${detail.group.name}',
+        heading: 'Rozdělto · ${detail.group.name}',
         title:
             '${detail.memberName(debt.fromMemberId)} → '
             '${detail.me?.displayName ?? detail.memberName(debt.toMemberId)}',
