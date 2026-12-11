@@ -24,15 +24,13 @@ every item is assigned.
    every line has a price. Unassigned amounts no longer block it. The summary
    sheet adds a row: "Nerozděleno X Kč · zatím platí <payer>". After a partial
    save the snackbar says that the rest is still waiting to be claimed.
-2. **Data:** `expenses.total_amount` is always the real receipt total
-   (`grandMinor`), passed explicitly to `addExpense`. Manual expenses keep
-   the sum of their shares. Splits hold only what has been claimed.
-   The unsplit amount is `total_amount - sum(splits)` (> 0.005 Kč). No schema
-   change, because the server doesn't check that splits add up to the total.
-3. **Balances:** `BalanceCalculator` credits the payer with the sum of the
-   expense's splits, not `totalAmount`. This is identical for fully split
-   expenses, and for partial ones the balances still add up to zero.
-   `totalSpent` stays the sum of the receipt totals.
+2. **Data (revised after review):** the unclaimed amount is stored in the
+   **payer's split**, so splits always add up to `total_amount` and older
+   app versions compute the same balances as the new one. No schema change.
+3. **Unsplit amount:** worked out from the saved item assignments
+   (`AssignmentCalculator.openMinor`), not from total minus splits, because
+   the splits no longer show it. `GroupDetail.unsplitMinor` holds it per
+   expense. `BalanceCalculator` is unchanged.
 4. **Reopening:** `_receiptTotal` comes from `total_amount`, which is now the
    real total, so no phantom discount appears.
 5. **Group banner:** if any expense has an unsplit amount, an amber banner
@@ -51,16 +49,18 @@ every item is assigned.
    a snackbar and a return to the group.
 
 ## Approaches considered
-- **Payer carries the unclaimed part (chosen):** no debts are invented, and
-  the balances add up because only the splits are credited.
-- Put the unclaimed part into a split for the payer: this hides the
-  "unsplit" state and makes the payer's share look wrong.
+- **Payer carries the unclaimed part, stored in the payer's split (chosen):**
+  no debts are invented and older app versions stay correct. The unsplit
+  state is derived from the items.
+- Keep the real total and credit the payer only with the splits: this made
+  older versions show wrong balances and possibly wrong QR payments.
 - Split the unclaimed part between everyone temporarily: this creates debts
   people didn't have.
 
 ## Tests
-- Calculator: a partial save gives balances that add up to zero, and the
-  payer is credited only with the claimed amount.
+- A partial receipt (payer carries the rest in their split) gives balances
+  that add up to zero and shows the right unsplit amount; a fully claimed one
+  shows none.
 - Reopening a partial receipt: the total equals the sum of the lines, and no
   discount appears.
 - Conflict merge: this user's pieces are applied over the other person's
