@@ -10,6 +10,7 @@ import '../../../core/routing/route_names.dart';
 import '../../../core/ui/backend_messages.dart';
 import '../../../core/ui/receipt_widgets.dart';
 import '../../../core/utils/assignment_calculator.dart';
+import '../../../core/utils/assignment_merge.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/split_calculator.dart';
 import '../../expenses/domain/expense.dart';
@@ -101,6 +102,10 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
   String? _source;
   Expense? _editing;
 
+  /// The lines and assignments as they were when an existing expense was
+  /// opened, to tell what this person changed if someone else saves first.
+  List<MergeLine>? _original;
+
   String _selected = '';
   String? _payer;
   _Notice? _notice;
@@ -148,6 +153,7 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
             pieces: Map.of(item.pieces),
           ),
       };
+      _original = _mergeView(_lines, _assign);
     } else {
       final merchant = scan?.merchantName?.trim() ?? '';
       if (merchant.isNotEmpty) _title = merchant;
@@ -460,12 +466,23 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
     setState(() => _saving = true);
     final messenger = ScaffoldMessenger.of(context);
     final router = GoRouter.of(context);
-    final shares = result.sharesInCrowns;
-    final lines = _lines.map((l) => l.copy()).toList();
-    final assign = Map.of(_assign);
+    var lines = _lines.map((l) => l.copy()).toList();
+    var assign = Map.of(_assign);
+    var merged = false;
 
     try {
-      await _saveExpense(shares, lines, assign, result);
+      try {
+        await _saveExpense(result.sharesInCrowns, lines, assign, result);
+      } on BackendConflict {
+        // Someone saved this receipt meanwhile, typically claiming their
+        // own items. Put this person's changes on top of that copy and try
+        // once more; if the lines themselves changed, give up as before.
+        final retry = await _mergeLatest(lines, assign);
+        if (retry == null) rethrow;
+        (lines, assign, result) = retry;
+        merged = true;
+        await _saveExpense(result.sharesInCrowns, lines, assign, result);
+      }
     } on Exception catch (e) {
       // Only an edit reaches the server here; a new expense waits in the
       // outbox and never fails this way.
@@ -479,6 +496,7 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
       return;
     }
 
+    final shares = result.sharesInCrowns;
     final meId = d.me?.id;
     final othersOwe = shares.entries
         .where((e) => e.key != _payer)
@@ -486,7 +504,9 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-          result.openMinor > 0
+          merged
+              ? 'Mezitím si někdo vzal položky, spojili jsme to.'
+              : result.openMinor > 0
               ? 'Uloženo. Zbývá rozdělit ${_kcMinor(result.openMinor)}, '
                     'ostatní si položky doplní.'
               : _payer == meId && othersOwe > 0
@@ -531,6 +551,87 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
               ),
           ],
         );
+  }
+
+  static List<MergeLine> _mergeView(
+    List<_Line> lines,
+    Map<String, LineAssignment> assign,
+  ) => [
+    for (final l in lines)
+      MergeLine(
+        name: l.name,
+        quantity: l.quantity,
+        lineTotal: l.lineTotal,
+        a: assign[l.id] ?? LineAssignment.none,
+      ),
+  ];
+
+  /// After a conflict: the server's latest copy of the expense with this
+  /// person's changes merged in, or null when that can't be done safely.
+  Future<(List<_Line>, Map<String, LineAssignment>, AssignmentResult)?>
+  _mergeLatest(List<_Line> lines, Map<String, LineAssignment> assign) async {
+    final original = _original;
+    final id = _editing?.id;
+    if (original == null || id == null) return null;
+    final GroupDetail? fresh;
+    try {
+      fresh = await ref.read(groupDetailProvider(widget.groupId).future);
+    } on Exception {
+      return null;
+    }
+    final expense = fresh?.expenses.where((e) => e.id == id).firstOrNull;
+    if (fresh == null || expense == null || expense.updatedAt == null) {
+      return null;
+    }
+    final items = fresh.itemsOf(id);
+    final latest = [
+      for (final i in items)
+        MergeLine(
+          name: i.name,
+          quantity: i.quantity,
+          lineTotal: i.lineTotal,
+          a: LineAssignment(
+            everyone: i.everyone,
+            restToEveryone: i.restToEveryone,
+            pieces: Map.of(i.pieces),
+          ),
+        ),
+    ];
+    final mergedAssign = AssignmentMerge.merge(
+      original: original,
+      mine: _mergeView(lines, assign),
+      latest: latest,
+    );
+    if (mergedAssign == null) return null;
+
+    final nextLines = [
+      for (final i in items)
+        _Line(
+          id: i.id,
+          name: i.name,
+          quantity: i.quantity,
+          lineTotal: i.lineTotal,
+          discount: i.discount,
+        ),
+    ];
+    final nextAssign = {
+      for (var k = 0; k < items.length; k++) items[k].id: mergedAssign[k],
+    };
+    final result = AssignmentCalculator.calculate(
+      lines: nextLines.map((l) => l.receiptLine).toList(),
+      assignments: nextAssign,
+      members: _memberIds(fresh),
+      receiptTotal: _receiptTotal,
+    );
+    _editing = expense;
+    _original = latest;
+    if (mounted) {
+      setState(() {
+        _lines = nextLines.map((l) => l.copy()).toList();
+        _assign = Map.of(nextAssign);
+      });
+    }
+    return (nextLines, nextAssign, result);
   }
 
   void _askLeave() => setState(() {
