@@ -5,6 +5,7 @@ import '../../../core/storage/local_store.dart';
 import '../../../core/backend/backend_api.dart';
 import '../../../core/sync/migration_service.dart';
 import '../../../core/sync/outbox.dart';
+import '../../../core/utils/assignment_calculator.dart';
 import '../../../core/utils/balance_calculator.dart';
 import '../../../core/utils/debt_simplifier.dart';
 import '../../../core/utils/split_calculator.dart';
@@ -47,6 +48,11 @@ class GroupDetail {
   /// Member ID -> net balance (positive = is owed, negative = owes).
   final Map<String, double> balances;
 
+  /// Expense ID to the amount nobody has claimed yet, in minor units; only
+  /// receipts with something left. Worked out from the saved item
+  /// assignments, because the payer's share already includes it.
+  final Map<String, int> unsplitMinor;
+
   /// Minimal list of payments that settles the whole group.
   final List<SettlementDebt> debts;
 
@@ -74,6 +80,7 @@ class GroupDetail {
     required this.settlements,
     this.events = const [],
     required this.balances,
+    this.unsplitMinor = const {},
     required this.debts,
     required this.me,
     this.pendingIds = const {},
@@ -117,20 +124,13 @@ class GroupDetail {
   double get myBalance => me == null ? 0 : balances[me!.id] ?? 0;
 
   /// What nobody has claimed yet on an expense, in crowns (0 when fully
-  /// split).
-  double unsplitOf(String expenseId) {
-    final expense = expenses.where((e) => e.id == expenseId).firstOrNull;
-    if (expense == null) return 0;
-    return SplitCalculator.fromMinor(
-      BalanceCalculator.unsplitMinor(expense, splits),
-    );
-  }
+  /// split). It sits in the payer's share until someone claims it.
+  double unsplitOf(String expenseId) =>
+      SplitCalculator.fromMinor(unsplitMinor[expenseId] ?? 0);
 
   /// Receipts with something still unclaimed, newest first.
   List<Expense> get unsplitExpenses =>
-      expenses
-          .where((e) => BalanceCalculator.unsplitMinor(e, splits) > 0)
-          .toList()
+      expenses.where((e) => (unsplitMinor[e.id] ?? 0) > 0).toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
   String memberName(String memberId) {
@@ -229,6 +229,7 @@ final groupDetailProvider = FutureProvider.family<GroupDetail?, String>((
         if (e.groupId == groupId) e,
     ],
     balances: balances,
+    unsplitMinor: _unsplitAmounts(expenses, items, members),
     debts: DebtSimplifier.simplifyDebts(balances),
     me: me,
     pendingIds: pendingIds,
@@ -237,6 +238,47 @@ final groupDetailProvider = FutureProvider.family<GroupDetail?, String>((
     lastSyncedAt: ref.read(localStoreProvider).lastSyncedAt,
   );
 });
+
+/// Per expense, what the saved item assignments leave unclaimed.
+Map<String, int> _unsplitAmounts(
+  List<Expense> expenses,
+  List<ExpenseItem> items,
+  List<GroupMember> members,
+) {
+  final memberIds = members.map((m) => m.id).toList();
+  final byExpense = <String, List<ExpenseItem>>{};
+  for (final item in items) {
+    (byExpense[item.expenseId] ??= []).add(item);
+  }
+  final result = <String, int>{};
+  for (final expense in expenses) {
+    final lines = byExpense[expense.id];
+    if (lines == null) continue;
+    final open = AssignmentCalculator.calculate(
+      lines: [
+        for (final i in lines)
+          ReceiptLine(
+            id: i.id,
+            name: i.name,
+            quantity: i.quantity,
+            lineTotal: i.lineTotal,
+          ),
+      ],
+      assignments: {
+        for (final i in lines)
+          i.id: LineAssignment(
+            everyone: i.everyone,
+            restToEveryone: i.restToEveryone,
+            pieces: i.pieces,
+          ),
+      },
+      members: memberIds,
+      receiptTotal: expense.totalAmount,
+    ).openMinor;
+    if (open > 0) result[expense.id] = open;
+  }
+  return result;
+}
 
 Map<String, dynamic> _json(Object? value) =>
     Map<String, dynamic>.from(value as Map);
@@ -346,15 +388,12 @@ class GroupActions {
     String? source,
     List<ExpenseItem> Function(String expenseId)? items,
     DateTime? expectedUpdatedAt,
-    double? totalAmount,
   }) async {
-    // A receipt passes what was actually paid; its splits may cover only
-    // what has been claimed so far. A manual expense is its shares.
     final expense = Expense(
       id: expenseId ?? _uuid.v4(),
       groupId: groupId,
       paidByMemberId: paidByMemberId,
-      totalAmount: totalAmount ?? shares.values.fold(0.0, (sum, v) => sum + v),
+      totalAmount: shares.values.fold(0.0, (sum, v) => sum + v),
       title: title,
       createdAt: createdAt ?? DateTime.now(),
       source: source,

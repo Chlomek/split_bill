@@ -11,6 +11,7 @@ import 'package:split_bill/core/ui/backend_messages.dart';
 import 'package:split_bill/features/groups/application/group_providers.dart';
 import 'package:split_bill/features/auth/domain/user_profile.dart';
 import 'package:split_bill/features/expenses/domain/expense.dart';
+import 'package:split_bill/features/expenses/domain/expense_item.dart';
 
 import '../fakes/in_memory_backend.dart';
 
@@ -90,16 +91,35 @@ void main() {
   });
 
   test(
-    'a receipt saved with an explicit total keeps it; the rest is unsplit',
+    'a receipt with unclaimed items: the payer carries them, the rest shows as unsplit',
     () async {
+      // Two lines of 100 and 200. Only the first is claimed (by the friend),
+      // so the payer carries the 200 and everyone's balances are as if the
+      // payer had paid for it themselves.
       await container
           .read(groupActionsProvider)
           .addExpense(
             groupId: groupId,
             title: 'Účtenka',
             paidByMemberId: me,
-            shares: {friend: 100},
-            totalAmount: 300,
+            shares: {me: 200, friend: 100},
+            items: (expenseId) => [
+              ExpenseItem(
+                id: 'i1',
+                expenseId: expenseId,
+                name: 'Pivo',
+                quantity: 1,
+                lineTotal: 100,
+                pieces: {friend: 1},
+              ),
+              ExpenseItem(
+                id: 'i2',
+                expenseId: expenseId,
+                name: 'Řízek',
+                quantity: 1,
+                lineTotal: 200,
+              ),
+            ],
           );
       final d = await detail();
       final saved = d.expenses.single;
@@ -110,6 +130,37 @@ void main() {
       expect(d.balances[friend], -100);
     },
   );
+
+  test('a fully claimed receipt is not unsplit', () async {
+    await container
+        .read(groupActionsProvider)
+        .addExpense(
+          groupId: groupId,
+          title: 'Účtenka',
+          paidByMemberId: me,
+          shares: {me: 200, friend: 100},
+          items: (expenseId) => [
+            ExpenseItem(
+              id: 'i1',
+              expenseId: expenseId,
+              name: 'Pivo',
+              quantity: 1,
+              lineTotal: 100,
+              pieces: {friend: 1},
+            ),
+            ExpenseItem(
+              id: 'i2',
+              expenseId: expenseId,
+              name: 'Řízek',
+              quantity: 1,
+              lineTotal: 200,
+              pieces: {me: 1},
+            ),
+          ],
+        );
+    final d = await detail();
+    expect(d.unsplitExpenses, isEmpty);
+  });
 
   test('a stale edit throws BackendConflict and is not queued', () async {
     final actions = container.read(groupActionsProvider);

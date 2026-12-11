@@ -84,44 +84,6 @@ void main() {
       );
       expect(balances.values.every((v) => v == 0), isTrue);
     });
-
-    test('partial expense: payer credited only with claimed splits', () {
-      final balances = BalanceCalculator.netBalances(
-        memberIds: members,
-        expenses: [_expense('p', 'kaja', 300)],
-        splits: [_split('p', 'pepa', 100)],
-      );
-      expect(balances, {'pepa': -100.0, 'franta': 0.0, 'kaja': 100.0});
-      expect(balances.values.fold<double>(0, (s, v) => s + v), 0);
-    });
-
-    test('expense with no splits changes nothing', () {
-      final balances = BalanceCalculator.netBalances(
-        memberIds: members,
-        expenses: [_expense('p', 'kaja', 300)],
-        splits: const [],
-      );
-      expect(balances, {'pepa': 0.0, 'franta': 0.0, 'kaja': 0.0});
-    });
-
-    test('unsplitMinor is the total minus claimed splits', () {
-      final e = _expense('p', 'kaja', 300);
-      expect(
-        BalanceCalculator.unsplitMinor(e, [
-          _split('p', 'kaja', 100),
-          _split('p', 'pepa', 100),
-        ]),
-        10000,
-      );
-      expect(
-        BalanceCalculator.unsplitMinor(e, [
-          _split('p', 'kaja', 100),
-          _split('p', 'pepa', 200),
-        ]),
-        0,
-      );
-      expect(BalanceCalculator.unsplitMinor(e, const []), 30000);
-    });
   });
 
   group('IbanValidator', () {

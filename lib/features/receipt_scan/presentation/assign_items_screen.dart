@@ -476,7 +476,7 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
 
     try {
       try {
-        await _saveExpense(result.sharesInCrowns, lines, assign, result);
+        await _saveExpense(_sharesOf(result), lines, assign);
       } on BackendConflict {
         // Someone saved this receipt meanwhile, typically claiming their
         // own items. Put this person's changes on top of that copy and try
@@ -485,7 +485,7 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
         if (retry == null) rethrow;
         (lines, assign, result) = retry;
         merged = true;
-        await _saveExpense(result.sharesInCrowns, lines, assign, result);
+        await _saveExpense(_sharesOf(result), lines, assign);
       }
     } on Exception catch (e) {
       // Only an edit reaches the server here; a new expense waits in the
@@ -500,7 +500,7 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
       return;
     }
 
-    final shares = result.sharesInCrowns;
+    final shares = _sharesOf(result);
     final meId = d.me?.id;
     final othersOwe = shares.entries
         .where((e) => e.key != _payer)
@@ -522,11 +522,25 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
     router.go(RouteNames.groupDetail(widget.groupId));
   }
 
+  /// What is stored per member. Whatever nobody has claimed yet goes into
+  /// the payer's share, so the shares always add up to the receipt total
+  /// and every app version computes the same balances. The items keep who
+  /// took what, so the open amount is worked out again from them.
+  Map<String, double> _sharesOf(AssignmentResult result) {
+    final minor = Map<String, int>.of(result.shares);
+    if (result.openMinor > 0) {
+      final payer = _payer!;
+      minor[payer] = (minor[payer] ?? 0) + result.openMinor;
+    }
+    return {
+      for (final e in minor.entries) e.key: SplitCalculator.fromMinor(e.value),
+    };
+  }
+
   Future<void> _saveExpense(
     Map<String, double> shares,
     List<_Line> lines,
     Map<String, LineAssignment> assign,
-    AssignmentResult result,
   ) async {
     await ref
         .read(groupActionsProvider)
@@ -535,7 +549,6 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
           title: _title,
           paidByMemberId: _payer!,
           shares: shares,
-          totalAmount: SplitCalculator.fromMinor(result.grandMinor),
           expenseId: _editing?.id,
           createdAt: _editing?.createdAt,
           expectedUpdatedAt: _editing?.updatedAt,

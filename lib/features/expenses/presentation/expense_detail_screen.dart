@@ -310,9 +310,14 @@ class ExpenseDetailScreen extends ConsumerWidget {
     final isPayer = memberId == expense.paidByMemberId;
     final payerIsMe = expense.paidByMemberId == d.me?.id;
     final isMe = memberId == d.me?.id;
+    final unsplit = d.unsplitOf(expense.id);
     final String note;
     if (isPayer) {
-      note = isMe ? 'tvůj díl, už zaplaceno' : 'platil(a), už zaplaceno';
+      note = unsplit > 0
+          ? 'platil(a), z toho nerozděleno ${CurrencyFormatter.compact(unsplit)}'
+          : isMe
+          ? 'tvůj díl, už zaplaceno'
+          : 'platil(a), už zaplaceno';
     } else if (payerIsMe) {
       note = 'ti pošle';
     } else if (isMe) {

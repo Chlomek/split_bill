@@ -1,7 +1,7 @@
 name: split_bill
 description: "Split Bill - receipt scanning, expense splitting, and debt settlements."
 publish_to: 'none'
-version: 0.1.1+2
+version: 0.1.2+3
 
 environment:
   sdk: ^3.11.4
