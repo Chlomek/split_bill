@@ -346,12 +346,16 @@ class GroupActions {
     String? source,
     List<ExpenseItem> Function(String expenseId)? items,
     DateTime? expectedUpdatedAt,
+    double? totalAmount,
   }) async {
+    // A receipt passes what was actually paid; its splits may cover only
+    // what has been claimed so far. A manual expense is its shares.
     final expense = Expense(
       id: expenseId ?? _uuid.v4(),
       groupId: groupId,
       paidByMemberId: paidByMemberId,
-      totalAmount: shares.values.fold(0.0, (sum, v) => sum + v),
+      totalAmount:
+          totalAmount ?? shares.values.fold(0.0, (sum, v) => sum + v),
       title: title,
       createdAt: createdAt ?? DateTime.now(),
       source: source,

@@ -122,6 +122,9 @@ class AssignmentResult {
   /// Lines that still have something unassigned or no price, in order.
   final List<String> openLineIds;
 
+  /// Every line has a price.
+  final bool allPriced;
+
   const AssignmentResult({
     required this.shares,
     required this.openMinor,
@@ -130,12 +133,18 @@ class AssignmentResult {
     required this.differenceShares,
     required this.lines,
     required this.openLineIds,
+    this.allPriced = true,
   });
 
   /// Positive for a tip or service charge, negative for a discount.
   int get differenceMinor => grandMinor - itemsMinor;
 
   bool get isComplete => openLineIds.isEmpty && lines.isNotEmpty;
+
+  /// The receipt can be saved: it has lines and all of them are priced.
+  /// Unassigned amounts don't block it; the payer carries them until
+  /// someone claims them.
+  bool get canSave => lines.isNotEmpty && allPriced;
 
   /// Shares in crowns, for storing the expense.
   Map<String, double> get sharesInCrowns => {
@@ -291,6 +300,7 @@ class AssignmentCalculator {
       differenceShares: differenceShares,
       lines: splits,
       openLineIds: openLines,
+      allPriced: lines.every((l) => l.hasPrice),
     );
   }
 }

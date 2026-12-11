@@ -70,6 +70,33 @@ void main() {
   });
 
   group('calculate', () {
+    test('canSave: open priced lines are fine, an unpriced line is not', () {
+      final partial = AssignmentCalculator.calculate(
+        lines: [line('a', 1, 100), line('b', 1, 50)],
+        assignments: const {
+          'a': LineAssignment(pieces: {'ty': 1}),
+        },
+        members: members,
+      );
+      expect(partial.isComplete, isFalse);
+      expect(partial.canSave, isTrue);
+      expect(partial.openMinor, 5000);
+
+      final unpriced = AssignmentCalculator.calculate(
+        lines: [line('a', 1, 100), line('b', 1, 0)],
+        assignments: const {},
+        members: members,
+      );
+      expect(unpriced.canSave, isFalse);
+
+      final empty = AssignmentCalculator.calculate(
+        lines: const [],
+        assignments: const {},
+        members: members,
+      );
+      expect(empty.canSave, isFalse);
+    });
+
     test('a tip is shared in proportion and shares add up to the total', () {
       final result = AssignmentCalculator.calculate(
         lines: [line('a', 1, 300), line('b', 1, 100)],

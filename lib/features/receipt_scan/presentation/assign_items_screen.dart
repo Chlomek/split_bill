@@ -465,7 +465,7 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
     final assign = Map.of(_assign);
 
     try {
-      await _saveExpense(shares, lines, assign);
+      await _saveExpense(shares, lines, assign, result);
     } on Exception catch (e) {
       // Only an edit reaches the server here; a new expense waits in the
       // outbox and never fails this way.
@@ -486,7 +486,10 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-          _payer == meId && othersOwe > 0
+          result.openMinor > 0
+              ? 'Uloženo. Zbývá rozdělit ${_kcMinor(result.openMinor)}, '
+                    'ostatní si položky doplní.'
+              : _payer == meId && othersOwe > 0
               ? 'Uloženo. Ostatní ti pošlou ${_kc(othersOwe)}.'
               : 'Výdaj uložen a dluhy přepočítány.',
         ),
@@ -499,6 +502,7 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
     Map<String, double> shares,
     List<_Line> lines,
     Map<String, LineAssignment> assign,
+    AssignmentResult result,
   ) async {
     await ref
         .read(groupActionsProvider)
@@ -507,6 +511,7 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
           title: _title,
           paidByMemberId: _payer!,
           shares: shares,
+          totalAmount: SplitCalculator.fromMinor(result.grandMinor),
           expenseId: _editing?.id,
           createdAt: _editing?.createdAt,
           expectedUpdatedAt: _editing?.updatedAt,
@@ -1223,14 +1228,16 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
                   Expanded(
                     child: AppButton(
                       label: 'Zkontrolovat',
-                      onPressed: open || _saving
+                      onPressed: !result.canSave || _saving
                           ? null
                           : () => _openSummary(d, result),
                       trailing: Text(
                         _kcMinor(result.grandMinor),
                         style: AppFonts.money(
                           size: 16,
-                          color: open ? AppColors.mutedStrong : Colors.white,
+                          color: result.canSave && !_saving
+                              ? Colors.white
+                              : AppColors.mutedStrong,
                         ),
                       ),
                     ),
@@ -1712,6 +1719,26 @@ class _SummarySheet extends StatelessWidget {
                         color: AppColors.muted,
                       ),
                     ),
+                  const SizedBox(height: 9),
+                ],
+                if (result.openMinor > 0) ...[
+                  LeaderRow(
+                    label: Text(
+                      'Nerozděleno · zatím platí '
+                      '${payerIsMe ? 'ty' : nameOf(payer)}',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                    amount: _kc(result.openMinor),
+                    amountStyle: AppFonts.money(color: AppColors.muted),
+                  ),
+                  const Text(
+                    'Ostatní si své položky doplní později.',
+                    style: TextStyle(fontSize: 12, color: AppColors.muted),
+                  ),
                   const SizedBox(height: 9),
                 ],
                 const DashedRule(),

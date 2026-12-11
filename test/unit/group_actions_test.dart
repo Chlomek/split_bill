@@ -89,6 +89,26 @@ void main() {
     expect(d.balances[me], 40);
   });
 
+  test('a receipt saved with an explicit total keeps it; the rest is unsplit',
+      () async {
+    await container
+        .read(groupActionsProvider)
+        .addExpense(
+          groupId: groupId,
+          title: 'Účtenka',
+          paidByMemberId: me,
+          shares: {friend: 100},
+          totalAmount: 300,
+        );
+    final d = await detail();
+    final saved = d.expenses.single;
+    expect(saved.totalAmount, 300);
+    expect(d.unsplitOf(saved.id), 200);
+    expect(d.unsplitExpenses.map((e) => e.id), [saved.id]);
+    expect(d.balances[me], 100);
+    expect(d.balances[friend], -100);
+  });
+
   test('a stale edit throws BackendConflict and is not queued', () async {
     final actions = container.read(groupActionsProvider);
     await actions.addExpense(
