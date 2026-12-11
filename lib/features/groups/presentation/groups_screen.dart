@@ -14,6 +14,7 @@ import '../../../core/utils/text_formatter.dart';
 import '../../auth/presentation/onboarding_view.dart';
 import '../../auth/presentation/profile_sheet.dart';
 import '../application/group_providers.dart';
+import '../../app_update/presentation/update_banner.dart';
 import '../../auth/application/account_actions.dart';
 import '../../auth/presentation/account_sheet.dart';
 import '../data/invite_repository.dart';
@@ -127,6 +128,7 @@ class _GroupsView extends ConsumerWidget {
           data: (groups) => Column(
             children: [
               _Header(name: profile?.name ?? ''),
+              const UpdateBanner(),
               if (offline)
                 OfflineNote(
                   lastSyncedAt: ref.read(localStoreProvider).lastSyncedAt,

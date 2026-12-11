@@ -6,6 +6,7 @@ import '../../../core/ui/backend_messages.dart';
 import '../../../core/ui/receipt_widgets.dart';
 import '../../../core/utils/iban_validator.dart';
 import '../../groups/application/group_providers.dart';
+import '../../app_update/application/app_update.dart';
 import '../application/account_actions.dart';
 import 'account_sheet.dart';
 import 'iban_setup_sheet.dart';
@@ -184,6 +185,19 @@ class _ProfileSheetState extends ConsumerState<_ProfileSheet> {
           onPressed: _loaded && !_saving && _name.text.trim().isNotEmpty
               ? _save
               : null,
+        ),
+        const SizedBox(height: 14),
+        Center(
+          child: Text(
+            ref
+                .watch(installedVersionProvider)
+                .maybeWhen(
+                  data: (v) => 'Verze ${v.name} (${v.build})',
+                  orElse: () => '',
+                ),
+            key: const Key('app_version'),
+            style: const TextStyle(fontSize: 12, color: AppColors.muted),
+          ),
         ),
       ],
     );
