@@ -239,12 +239,31 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
     }
 
     if (a.everyone) {
-      setState(() {
-        _over = null;
-        _notice = _Notice(
-          '${line.name} platí všichni. Zrušíš to v režimu Všichni.',
-        );
-      });
+      // Everyone shares it: tapping a person leaves them out, so "everyone
+      // except one" is two taps. Multi-piece lines are handed out by piece.
+      final rest = AssignmentCalculator.leaveOut(
+        line.receiptLine,
+        members,
+        _selected,
+      );
+      if (rest == null) {
+        setState(() {
+          _over = null;
+          _notice = _Notice(
+            '${line.name} platí všichni. Zrušíš to v režimu Všichni.',
+          );
+        });
+        return;
+      }
+      _setLine(
+        line.id,
+        rest,
+        _Notice(
+          '${line.name}: ${_name(d, _selected)} vynechán(a), ostatní po '
+          '${_kc(line.lineTotal / rest.takers(members).length)}.',
+          undo,
+        ),
+      );
       return;
     }
 
@@ -260,7 +279,15 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
               '${after.length > 1 ? ', po ${_kc(line.lineTotal / after.length)}' : ''}.',
               undo,
             );
-      _setLine(line.id, a.withPieces(sel, on ? 0 : 1), notice);
+      _setLine(
+        line.id,
+        AssignmentCalculator.normalizeEveryone(
+          a.withPieces(sel, on ? 0 : 1),
+          line.receiptLine,
+          members,
+        ),
+        notice,
+      );
       return;
     }
 

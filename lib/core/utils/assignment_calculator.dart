@@ -156,6 +156,41 @@ class AssignmentResult {
 class AssignmentCalculator {
   AssignmentCalculator._();
 
+  /// A single-piece line that everyone shares, with [memberId] left out: the
+  /// rest take it one share each. Stored as ordinary per-person shares, so
+  /// older app versions read it correctly. Null when that isn't possible:
+  /// a multi-piece line (hand out the pieces instead) or fewer than two
+  /// members.
+  static LineAssignment? leaveOut(
+    ReceiptLine line,
+    List<String> members,
+    String memberId,
+  ) {
+    if (line.pieces != 1 || members.length < 2) return null;
+    return LineAssignment(
+      pieces: {
+        for (final m in members)
+          if (m != memberId) m: 1,
+      },
+    );
+  }
+
+  /// When every member of a single-piece line has been tapped, it is the same
+  /// as "everyone": return it in that form (so it reads "Všichni").
+  static LineAssignment normalizeEveryone(
+    LineAssignment a,
+    ReceiptLine line,
+    List<String> members,
+  ) {
+    if (line.pieces == 1 &&
+        members.length > 1 &&
+        !a.everyone &&
+        members.every((m) => a.piecesOf(m) > 0)) {
+      return LineAssignment(everyone: true, restToEveryone: a.restToEveryone);
+    }
+    return a;
+  }
+
   /// Splits one line between [members] according to [a].
   static LineSplit splitLine(
     ReceiptLine line,
