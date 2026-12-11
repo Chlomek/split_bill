@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/config/theme.dart';
+import '../../../core/services/qr_import_service.dart';
 import '../../../core/ui/receipt_widgets.dart';
 import '../../../core/utils/iban_validator.dart';
 import '../../groups/application/group_providers.dart';
@@ -65,6 +66,40 @@ class _IbanSetupSheetState extends ConsumerState<_IbanSetupSheet> {
     return IbanValidator.fromCzechAccount(_account.text);
   }
 
+  String? _qrMessage;
+
+  /// Reads the account from a QR code in an image, such as the one the
+  /// bank app makes for "my account".
+  Future<void> _importQr() async {
+    setState(() => _qrMessage = null);
+    final QrImport result;
+    try {
+      result = await importIbanFromQr(ref);
+    } on Object {
+      if (mounted) {
+        setState(() => _qrMessage = 'Obrázek se nepodařilo přečíst.');
+      }
+      return;
+    }
+    if (!mounted) return;
+    switch (result) {
+      case QrImportFound(:final iban):
+        setState(() {
+          _tab = 0;
+          _iban.text = IbanValidator.pretty(iban);
+          _account.text = IbanValidator.toCzechAccount(iban) ?? '';
+        });
+      case QrImportNothing():
+        setState(
+          () => _qrMessage =
+              'V obrázku jsem nenašel QR kód s číslem účtu. Zkus QR platbu '
+              'z bankovní aplikace.',
+        );
+      case QrImportCancelled():
+        break;
+    }
+  }
+
   Future<void> _save() async {
     final iban = _result;
     if (iban == null || _saving) return;
@@ -99,7 +134,22 @@ class _IbanSetupSheetState extends ConsumerState<_IbanSetupSheet> {
               color: AppColors.mutedStrong,
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
+          AppButton(
+            label: 'Načíst z QR kódu',
+            icon: LucideIcons.qrCode,
+            kind: AppButtonKind.outline,
+            height: 46,
+            onPressed: _saving ? null : _importQr,
+          ),
+          if (_qrMessage != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              _qrMessage!,
+              style: const TextStyle(fontSize: 13, color: AppColors.red),
+            ),
+          ],
+          const SizedBox(height: 14),
           SegmentTabs(
             labels: const ['IBAN', 'Číslo účtu / banka'],
             selected: _tab,
