@@ -12,6 +12,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/text_formatter.dart';
 import '../../expenses/domain/expense.dart';
 import '../../expenses/presentation/add_expense_sheet.dart';
+import '../../receipt_scan/presentation/assign_items_screen.dart';
 import '../../settlements/domain/settlement.dart';
 import '../../settlements/domain/settlement_debt.dart';
 import '../application/group_providers.dart';
@@ -95,6 +96,10 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
                   children: [
+                    if (d.unsplitExpenses.isNotEmpty) ...[
+                      _unsplitBanner(context),
+                      const SizedBox(height: 16),
+                    ],
                     _settlementSlip(context),
                     const SizedBox(height: 24),
                     _members(context),
@@ -108,6 +113,136 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
         ),
       ),
       bottomNavigationBar: _bottomBar(context),
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // Receipts waiting to be split
+  // ---------------------------------------------------------------------
+
+  /// One banner for all receipts with items nobody has claimed yet, so the
+  /// others know to open them and take theirs.
+  Widget _unsplitBanner(BuildContext context) {
+    final waiting = d.unsplitExpenses;
+    final n = waiting.length;
+    final amount = CurrencyFormatter.compact(
+      waiting.fold<double>(0, (s, e) => s + d.unsplitOf(e.id)),
+    );
+    final title = n == 1
+        ? 'Účtenka čeká na rozdělení · $amount'
+        : n < 5
+        ? '$n účtenky čekají na rozdělení · $amount'
+        : '$n účtenek čeká na rozdělení · $amount';
+
+    return Semantics(
+      button: true,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => _openUnsplit(context, waiting),
+          child: AmberNotice(
+            child: Row(
+              children: [
+                const Icon(
+                  LucideIcons.receipt,
+                  size: 18,
+                  color: AppColors.amberText,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      Text(
+                        n == 1
+                            ? '${waiting.single.title} · vezmi si své položky'
+                            : 'Vezmi si své položky',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(
+                  LucideIcons.chevronRight,
+                  size: 16,
+                  color: AppColors.amberText,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openUnsplit(BuildContext context, List<Expense> waiting) async {
+    final router = GoRouter.of(context);
+    var id = waiting.length == 1 ? waiting.single.id : null;
+    id ??= await showPaperSheet<String>(
+      context,
+      (context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SheetHeader(title: 'Čekají na rozdělení'),
+          const SizedBox(height: 8),
+          PaperCard(
+            child: Column(
+              children: [
+                for (final (i, e) in waiting.indexed)
+                  InkWell(
+                    onTap: () => Navigator.of(context).pop(e.id),
+                    child: Container(
+                      height: 56,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      decoration: BoxDecoration(
+                        border: i == 0
+                            ? null
+                            : const Border(
+                                top: BorderSide(color: AppColors.hairline),
+                              ),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              e.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            'zbývá ${CurrencyFormatter.compact(d.unsplitOf(e.id))}',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: AppColors.amberText,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    if (id == null) return;
+    router.push(
+      RouteNames.assignItems(_groupId),
+      extra: AssignItemsArgs(expenseId: id),
     );
   }
 

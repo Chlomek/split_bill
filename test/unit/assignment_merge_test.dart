@@ -13,24 +13,35 @@ void main() {
   test("keeps others' new claims and applies mine", () {
     final merged = AssignmentMerge.merge(
       original: [ml(LineAssignment.none)],
-      mine: [ml(const LineAssignment(pieces: {'A': 1}))],
-      latest: [ml(const LineAssignment(pieces: {'B': 1}))],
+      mine: [
+        ml(const LineAssignment(pieces: {'A': 1})),
+      ],
+      latest: [
+        ml(const LineAssignment(pieces: {'B': 1})),
+      ],
     );
     expect(merged!.single.pieces, {'A': 1, 'B': 1});
   });
 
   test('my removal wins', () {
     final merged = AssignmentMerge.merge(
-      original: [ml(const LineAssignment(pieces: {'A': 1}))],
+      original: [
+        ml(const LineAssignment(pieces: {'A': 1})),
+      ],
       mine: [ml(LineAssignment.none)],
-      latest: [ml(const LineAssignment(pieces: {'A': 1, 'B': 1}))],
+      latest: [
+        ml(const LineAssignment(pieces: {'A': 1, 'B': 1})),
+      ],
     );
     expect(merged!.single.pieces, {'B': 1});
   });
 
   test('lines I did not touch take the latest copy', () {
     final merged = AssignmentMerge.merge(
-      original: [ml(LineAssignment.none), ml(LineAssignment.none, name: 'x')],
+      original: [
+        ml(LineAssignment.none),
+        ml(LineAssignment.none, name: 'x'),
+      ],
       mine: [
         ml(const LineAssignment(pieces: {'A': 1})),
         ml(LineAssignment.none, name: 'x'),
@@ -48,14 +59,18 @@ void main() {
     final mineChanged = AssignmentMerge.merge(
       original: [ml(LineAssignment.none)],
       mine: [ml(const LineAssignment(everyone: true))],
-      latest: [ml(const LineAssignment(pieces: {'B': 1}))],
+      latest: [
+        ml(const LineAssignment(pieces: {'B': 1})),
+      ],
     );
     expect(mineChanged!.single.everyone, isTrue);
     expect(mineChanged.single.pieces, {'B': 1});
 
     final mineSame = AssignmentMerge.merge(
       original: [ml(LineAssignment.none)],
-      mine: [ml(const LineAssignment(pieces: {'A': 1}))],
+      mine: [
+        ml(const LineAssignment(pieces: {'A': 1})),
+      ],
       latest: [ml(const LineAssignment(restToEveryone: true))],
     );
     expect(mineSame!.single.restToEveryone, isTrue);
@@ -67,7 +82,10 @@ void main() {
       AssignmentMerge.merge(
         original: [ml(LineAssignment.none)],
         mine: [ml(LineAssignment.none)],
-        latest: [ml(LineAssignment.none), ml(LineAssignment.none, name: 'y')],
+        latest: [
+          ml(LineAssignment.none),
+          ml(LineAssignment.none, name: 'y'),
+        ],
       ),
       isNull,
     );
@@ -91,7 +109,10 @@ void main() {
 
   test('matches lines by content when the server returns another order', () {
     final merged = AssignmentMerge.merge(
-      original: [ml(LineAssignment.none), ml(LineAssignment.none, name: 'x')],
+      original: [
+        ml(LineAssignment.none),
+        ml(LineAssignment.none, name: 'x'),
+      ],
       mine: [
         ml(const LineAssignment(pieces: {'A': 2})),
         ml(LineAssignment.none, name: 'x'),

@@ -51,6 +51,7 @@ class ExpenseDetailScreen extends ConsumerWidget {
     final payerIsMe = expense.paidByMemberId == d.me?.id;
     final itemsTotal = items.fold<double>(0, (s, i) => s + i.lineTotal);
     final difference = expense.totalAmount - itemsTotal;
+    final unsplit = d.unsplitOf(expense.id);
     final addedBy = _userName(d, expense.createdBy);
     final editedBy = _userName(d, expense.updatedBy);
 
@@ -199,6 +200,13 @@ class ExpenseDetailScreen extends ConsumerWidget {
                             ),
                           ],
                         ),
+                        if (unsplit > 0) ...[
+                          const SizedBox(height: 6),
+                          _sumRow(
+                            'Nerozděleno · zatím platí ${d.memberName(expense.paidByMemberId)}',
+                            unsplit,
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -252,7 +260,9 @@ class ExpenseDetailScreen extends ConsumerWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: AppButton(
-                        label: 'Upravit rozdělení',
+                        label: unsplit > 0
+                            ? 'Vzít si položky'
+                            : 'Upravit rozdělení',
                         kind: AppButtonKind.primary,
                         onPressed: () => context.push(
                           RouteNames.assignItems(groupId),

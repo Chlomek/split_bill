@@ -354,8 +354,7 @@ class GroupActions {
       id: expenseId ?? _uuid.v4(),
       groupId: groupId,
       paidByMemberId: paidByMemberId,
-      totalAmount:
-          totalAmount ?? shares.values.fold(0.0, (sum, v) => sum + v),
+      totalAmount: totalAmount ?? shares.values.fold(0.0, (sum, v) => sum + v),
       title: title,
       createdAt: createdAt ?? DateTime.now(),
       source: source,

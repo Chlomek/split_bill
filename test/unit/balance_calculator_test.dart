@@ -134,7 +134,6 @@ void main() {
       expect(IbanValidator.isValid('123456'), isFalse);
       expect(IbanValidator.isValid(''), isFalse);
     });
-
   });
 }
 
