@@ -382,6 +382,128 @@ void main() {
     expect((await detail()).expenses, isEmpty);
   });
 
+  /// The server stores the next save_expense, but its answer is lost (a
+  /// timeout after the commit), so the outbox keeps the entry waiting.
+  Future<String> addWithLostAnswer() async {
+    final inner = server.handler!;
+    var lost = false;
+    server.handler = (function, params) {
+      final result = inner(function, params);
+      if (function == 'save_expense' && !lost) {
+        lost = true;
+        throw BackendOffline();
+      }
+      return result;
+    };
+    await container
+        .read(groupActionsProvider)
+        .addExpense(
+          groupId: groupId,
+          title: 'Albert',
+          paidByMemberId: me,
+          shares: {me: 60, friend: 40},
+        );
+    final entry = container.read(outboxProvider).entries.single;
+    expect(entry.state, OutboxState.waiting);
+    expect(server.expenses, hasLength(1)); // it did reach the server
+    return entry.id;
+  }
+
+  test('an edit after a lost answer reaches the server', () async {
+    final id = await addWithLostAnswer();
+
+    await container
+        .read(groupActionsProvider)
+        .addExpense(
+          groupId: groupId,
+          title: 'Billa',
+          paidByMemberId: me,
+          shares: {me: 100, friend: 100},
+          expenseId: id,
+        );
+    await container.read(groupActionsProvider).refresh();
+
+    expect(server.expenses.single['title'], 'Billa');
+    final d = await detail();
+    expect(d.expenses.single.title, 'Billa');
+    expect(d.balances[friend], -100);
+  });
+
+  test('a delete after a lost answer reaches the server', () async {
+    final id = await addWithLostAnswer();
+
+    await container.read(groupActionsProvider).deleteExpense(id);
+    expect((await detail()).expenses, isEmpty);
+    await container.read(groupActionsProvider).refresh();
+
+    expect(server.expenses.single['deleted_at'], isNotNull);
+    expect((await detail()).expenses, isEmpty);
+  });
+
+  test('a delete of something the server never got is just done', () async {
+    final id = await addOffline();
+    await container.read(groupActionsProvider).deleteExpense(id);
+    server.offline = false;
+
+    await container.read(groupActionsProvider).refresh();
+
+    expect(server.expenses, isEmpty);
+    expect(container.read(outboxProvider).entries, isEmpty);
+    expect((await detail()).expenses, isEmpty);
+  });
+
+  test('a waiting expense that is edited shows its latest version', () async {
+    final id = await addWithLostAnswer();
+    server.offline = true;
+    await container
+        .read(groupActionsProvider)
+        .addExpense(
+          groupId: groupId,
+          title: 'Billa',
+          paidByMemberId: me,
+          shares: {me: 100, friend: 100},
+          expenseId: id,
+        );
+    await container.read(groupActionsProvider).refresh(); // server copy known
+
+    final d = await detail();
+    expect(d.expenses.single.title, 'Billa');
+    expect(d.pendingIds, {id});
+  });
+
+  test(
+    'a settlement deleted after a lost answer is deleted on the server',
+    () async {
+      final inner = server.handler!;
+      var lost = false;
+      server.handler = (function, params) {
+        final result = inner(function, params);
+        if (function == 'add_settlement' && !lost) {
+          lost = true;
+          throw BackendOffline();
+        }
+        return result;
+      };
+      final settlement = await container
+          .read(groupActionsProvider)
+          .addSettlement(
+            groupId: groupId,
+            fromMemberId: friend,
+            toMemberId: me,
+            amount: 10,
+          );
+      expect(server.settlements, hasLength(1));
+
+      await container
+          .read(groupActionsProvider)
+          .deleteSettlement(settlement.id);
+      await container.read(groupActionsProvider).refresh();
+
+      expect(server.settlements.single['deleted_at'], isNotNull);
+      expect((await detail()).settlements, isEmpty);
+    },
+  );
+
   test('backendErrorMessage maps each exception to its exact Czech text', () {
     expect(
       backendErrorMessage(BackendOffline()),

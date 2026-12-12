@@ -177,8 +177,35 @@ final groupDetailProvider = FutureProvider.family<GroupDetail?, String>((
     ...expenses.map((e) => e.id),
     ...settlements.map((s) => s.id),
   };
+  // Deletions not on the server yet: the item is gone from every view
+  // already, even if the copy from the server still has it.
+  final deletedIds = <String>{};
   for (final entry in ref.read(outboxProvider).entries) {
-    if (entry.groupId != groupId || knownIds.contains(entry.id)) continue;
+    if (entry.groupId != groupId) continue;
+    if (entry.kind == OutboxKind.deleteExpense ||
+        entry.kind == OutboxKind.deleteSettlement) {
+      deletedIds.add(entry.id);
+    }
+  }
+  if (deletedIds.isNotEmpty) {
+    expenses.removeWhere((e) => deletedIds.contains(e.id));
+    splits.removeWhere((s) => deletedIds.contains(s.expenseId));
+    items.removeWhere((i) => deletedIds.contains(i.expenseId));
+    settlements.removeWhere((s) => deletedIds.contains(s.id));
+  }
+  for (final entry in ref.read(outboxProvider).entries) {
+    if (entry.groupId != groupId || deletedIds.contains(entry.id)) continue;
+    if (knownIds.contains(entry.id)) {
+      // The server has it. A waiting expense is a later version of it (its
+      // first answer was lost, then it was edited): show that version.
+      if (entry.kind != OutboxKind.expense ||
+          entry.state != OutboxState.waiting) {
+        continue;
+      }
+      expenses.removeWhere((e) => e.id == entry.id);
+      splits.removeWhere((s) => s.expenseId == entry.id);
+      items.removeWhere((i) => i.expenseId == entry.id);
+    }
     // A sent one is on the server already: counted, without a badge,
     // until the copy on the phone has it.
     if (entry.state == OutboxState.failed) {
@@ -200,6 +227,8 @@ final groupDetailProvider = FutureProvider.family<GroupDetail?, String>((
         ]);
       case OutboxKind.settlement:
         settlements.add(Settlement.fromJson(_json(p['settlement'])));
+      case OutboxKind.deleteExpense || OutboxKind.deleteSettlement:
+        break; // handled above
     }
   }
 
@@ -449,9 +478,9 @@ class GroupActions {
     DateTime? expectedUpdatedAt,
   }) async {
     await _ref.read(outboxProvider).idle;
-    if (_unsent(expenseId) != null) {
-      // Never reached the server: just drop it from this phone.
-      await _ref.read(outboxProvider).discard(expenseId);
+    final unsent = _unsent(expenseId);
+    if (unsent != null) {
+      await _deleteUnsent(unsent, OutboxKind.deleteExpense);
     } else {
       final expected = await _serverVersion(expenseId, expectedUpdatedAt);
       await _onConflictReload(
@@ -461,6 +490,28 @@ class GroupActions {
       );
     }
     _refresh();
+  }
+
+  /// Deletes something this phone hasn't had confirmed. A refused one is not
+  /// on the server, so it is just dropped. A waiting one may be: its answer
+  /// can have been lost after the server stored it, and dropping it here
+  /// would bring it back at the next refresh. So it becomes a delete in the
+  /// outbox, which also works without signal, and a server that never had it
+  /// counts as done.
+  Future<void> _deleteUnsent(OutboxEntry unsent, OutboxKind deleteKind) async {
+    final outbox = _ref.read(outboxProvider);
+    if (unsent.state == OutboxState.failed) {
+      await outbox.discard(unsent.id);
+      return;
+    }
+    await outbox.add(
+      OutboxEntry(
+        id: unsent.id,
+        groupId: unsent.groupId,
+        kind: deleteKind,
+        payload: const {},
+      ),
+    );
   }
 
   /// The outbox entry for [id] that the server doesn't have yet.
@@ -534,8 +585,9 @@ class GroupActions {
 
   Future<void> deleteSettlement(String settlementId) async {
     await _ref.read(outboxProvider).idle;
-    if (_unsent(settlementId) != null) {
-      await _ref.read(outboxProvider).discard(settlementId);
+    final unsent = _unsent(settlementId);
+    if (unsent != null) {
+      await _deleteUnsent(unsent, OutboxKind.deleteSettlement);
     } else {
       await _ref
           .read(settlementRepositoryProvider)

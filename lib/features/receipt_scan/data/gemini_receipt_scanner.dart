@@ -140,6 +140,11 @@ class GeminiReceiptScanner implements ReceiptScannerService {
             'Receipt scan: Gemini ($model) returned HTTP ${res.statusCode}: '
             '${res.body}',
           );
+          if (res.statusCode == 429 && res.body.contains('daily_limit')) {
+            // Our own per-user daily limit: trying again today won't help.
+            reason = AiFallbackReason.quota;
+            break;
+          }
           if (!_retryable.contains(res.statusCode)) {
             reason = AiFallbackReason.error;
             break;

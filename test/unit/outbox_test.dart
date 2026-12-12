@@ -263,4 +263,24 @@ void main() {
     );
     expect(o.entries, isEmpty);
   });
+
+  test(
+    'a delete of something the server does not have counts as done',
+    () async {
+      api.fail('delete_expense', BackendRejected('SB404', 'expense not found'));
+      final o = outbox();
+
+      await o.add(
+        const OutboxEntry(
+          id: 'e1',
+          groupId: 'g1',
+          kind: OutboxKind.deleteExpense,
+          payload: {},
+        ),
+      );
+
+      expect(api.callsOf('delete_expense').single['p_expense_id'], 'e1');
+      expect(o.entries, isEmpty);
+    },
+  );
 }

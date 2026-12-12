@@ -65,7 +65,10 @@ class InMemoryBackend extends FakeBackendApi {
       case 'save_expense':
         return _saveExpense(p);
       case 'delete_expense':
-        final e = expenses.firstWhere((e) => e['id'] == p['p_expense_id']);
+        final e = expenses
+            .where((e) => e['id'] == p['p_expense_id'])
+            .firstOrNull;
+        if (e == null) throw BackendRejected('SB404', 'not found');
         final expected = p['p_expected_updated_at'];
         if (expected != null &&
             DateTime.parse(expected as String) !=
@@ -79,9 +82,11 @@ class InMemoryBackend extends FakeBackendApi {
           settlements.add({...s, 'created_by': userId});
         }
       case 'delete_settlement':
-        settlements.firstWhere(
-          (s) => s['id'] == p['p_settlement_id'],
-        )['deleted_at'] = _now();
+        final s = settlements
+            .where((s) => s['id'] == p['p_settlement_id'])
+            .firstOrNull;
+        if (s == null) throw BackendRejected('SB404', 'not found');
+        s['deleted_at'] = _now();
       case 'unlink_member':
         _unlink(p['p_member_id'] as String);
       case 'get_my_data':
@@ -96,14 +101,27 @@ class InMemoryBackend extends FakeBackendApi {
     final existing = expenses.where((e) => e['id'] == id).firstOrNull;
     final expected = p['p_expected_updated_at'] as String?;
     if (expected == null) {
-      if (existing != null) return existing['updated_at'] as String;
-      expenses.add({
-        ...expense,
-        'created_by': userId,
-        'updated_at': _now(),
-        'updated_by': null,
-        'deleted_at': null,
-      });
+      if (existing != null) {
+        // Mirrors save_expense: a retried create of our own, unedited
+        // expense replaces its content; anything else changes nothing.
+        if (existing['deleted_at'] != null ||
+            existing['created_by'] != userId ||
+            existing['updated_by'] != null) {
+          return existing['updated_at'] as String;
+        }
+        existing
+          ..addAll(expense)
+          ..['created_by'] = existing['created_by']
+          ..['updated_at'] = _now();
+      } else {
+        expenses.add({
+          ...expense,
+          'created_by': userId,
+          'updated_at': _now(),
+          'updated_by': null,
+          'deleted_at': null,
+        });
+      }
     } else {
       if (existing == null) throw BackendRejected('SB404', 'not found');
       if (existing['deleted_at'] != null ||

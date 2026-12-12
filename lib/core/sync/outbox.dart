@@ -8,7 +8,9 @@ import '../backend/backend_api.dart';
 import '../backend/sync_service.dart';
 import '../storage/local_store.dart';
 
-enum OutboxKind { expense, settlement }
+/// deleteExpense / deleteSettlement: remove something the server may already
+/// have (a create whose answer was lost); the entry's id is the target's id.
+enum OutboxKind { expense, settlement, deleteExpense, deleteSettlement }
 
 /// waiting: not on the server yet. failed: the server refused it.
 /// sent: on the server, but the copy on the phone hasn't fetched it yet, so
@@ -174,7 +176,15 @@ class Outbox {
       if (_paused) break;
       if (entry.state != OutboxState.waiting) continue;
       try {
-        await _send(entry);
+        try {
+          await _send(entry);
+        } on BackendRejected catch (e) {
+          // Deleting what the server never had is done already.
+          final isDelete =
+              entry.kind == OutboxKind.deleteExpense ||
+              entry.kind == OutboxKind.deleteSettlement;
+          if (!(isDelete && e.code == 'SB404')) rethrow;
+        }
         _replace(entry.copyWith(state: OutboxState.sent));
         _attempt = 0;
       } on BackendOffline {
@@ -215,6 +225,13 @@ class Outbox {
     }),
     OutboxKind.settlement => _api.rpc('add_settlement', {
       'p_settlement': entry.payload['settlement'],
+    }),
+    OutboxKind.deleteExpense => _api.rpc('delete_expense', {
+      'p_expense_id': entry.id,
+      'p_expected_updated_at': null,
+    }),
+    OutboxKind.deleteSettlement => _api.rpc('delete_settlement', {
+      'p_settlement_id': entry.id,
     }),
   };
 
