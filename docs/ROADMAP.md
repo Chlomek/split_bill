@@ -28,7 +28,6 @@ The decisions are the user's; "ideas" are not committed.
 - Receipt photos kept with an expense (paid tier).
 - Close/archive a group when settled.
 - Push notifications ("Pepa přidal účtenku"): large, later.
-- Better on-device receipt reading (ML Kit fallback).
 
 ## Before a public launch
 

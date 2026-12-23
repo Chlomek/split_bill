@@ -1,11 +1,15 @@
 import 'dart:io';
+import 'dart:math';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import '../domain/receipt_scan_result.dart';
-import '../domain/scanned_receipt_item.dart';
+import 'receipt_ocr_layout.dart';
 import 'receipt_scanner_service.dart';
+import 'receipt_text_parser.dart';
 
 /// On-device local OCR scanner using Google ML Kit Text Recognition.
 /// Works offline on both Android and iOS with zero API cost.
+///
+/// ML Kit only finds the words; [parseReceiptPages] makes a receipt of them.
 class MlKitReceiptScanner implements ReceiptScannerService {
   @override
   ReceiptScannerType get type => ReceiptScannerType.mlKit;
@@ -15,91 +19,40 @@ class MlKitReceiptScanner implements ReceiptScannerService {
 
   @override
   Future<ReceiptScanResult> scanReceipt(List<File> photos) async {
-    // Each photo is read on its own; lines on overlapping parts of a long
-    // receipt can appear twice, which the user fixes when checking.
-    final results = [for (final photo in photos) await _scanOne(photo)];
-    if (results.length == 1) return results.single;
-    return ReceiptScanResult(
-      items: [for (final r in results) ...r.items],
-      totalAmount: results.reversed
-          .map((r) => r.totalAmount)
-          .firstWhere((t) => t != null, orElse: () => null),
-      rawText: results.map((r) => r.rawText ?? '').join('\n'),
-      scannerType: ReceiptScannerType.mlKit,
-      isAiProcessed: false,
-    );
+    final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
+    try {
+      final pages = <List<OcrLine>>[];
+      final texts = <String>[];
+      for (final photo in photos) {
+        final text = await recognizer.processImage(InputImage.fromFile(photo));
+        texts.add(text.text);
+        pages.add([
+          for (final block in text.blocks)
+            for (final line in block.lines)
+              OcrLine([for (final element in line.elements) _word(element)]),
+        ]);
+      }
+      return parseReceiptPages(pages, rawText: texts.join('\n'));
+    } finally {
+      await recognizer.close();
+    }
   }
 
-  Future<ReceiptScanResult> _scanOne(File imageFile) async {
-    final textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
-
-    try {
-      final inputImage = InputImage.fromFile(imageFile);
-      final RecognizedText recognizedText = await textRecognizer.processImage(
-        inputImage,
-      );
-
-      final List<ScannedReceiptItem> parsedItems = [];
-      double? detectedTotal;
-
-      // Regular expressions for price detection (e.g. 45.00, 45,50 CZK, $12.99)
-      final priceRegex = RegExp(r'(\d+[\.,]\d{2})');
-      final totalKeywordRegex = RegExp(
-        r'(celkem|total|sum|suma|k\s*úhradě|celkem\s*k\s*úhradě)',
-        caseSensitive: false,
-      );
-
-      for (final block in recognizedText.blocks) {
-        for (final line in block.lines) {
-          final text = line.text.trim();
-          if (text.isEmpty) continue;
-
-          // Check for total line
-          if (totalKeywordRegex.hasMatch(text)) {
-            final match = priceRegex.firstMatch(text);
-            if (match != null) {
-              final parsedVal = double.tryParse(
-                match.group(1)!.replaceAll(',', '.'),
-              );
-              if (parsedVal != null) {
-                detectedTotal = parsedVal;
-                continue;
-              }
-            }
-          }
-
-          // Check if line contains a price at the end
-          final matches = priceRegex.allMatches(text).toList();
-          if (matches.isNotEmpty) {
-            final lastMatch = matches.last;
-            final priceString = lastMatch.group(1)!.replaceAll(',', '.');
-            final price = double.tryParse(priceString);
-
-            if (price != null && price > 0) {
-              final itemName = text
-                  .substring(0, lastMatch.start)
-                  .replaceAll(RegExp(r'[\*\-_=:]'), '')
-                  .trim();
-
-              if (itemName.isNotEmpty && itemName.length > 1) {
-                parsedItems.add(
-                  ScannedReceiptItem(name: itemName, price: price, quantity: 1),
-                );
-              }
-            }
-          }
-        }
-      }
-
-      return ReceiptScanResult(
-        items: parsedItems,
-        totalAmount: detectedTotal,
-        rawText: recognizedText.text,
-        scannerType: ReceiptScannerType.mlKit,
-        isAiProcessed: false,
-      );
-    } finally {
-      await textRecognizer.close();
-    }
+  static OcrWord _word(TextElement element) {
+    final box = element.boundingBox;
+    return OcrWord(
+      element.text,
+      element.cornerPoints.length == 4
+          ? [
+              for (final p in element.cornerPoints)
+                Point(p.x.toDouble(), p.y.toDouble()),
+            ]
+          : [
+              Point(box.left, box.top),
+              Point(box.right, box.top),
+              Point(box.right, box.bottom),
+              Point(box.left, box.bottom),
+            ],
+    );
   }
 }

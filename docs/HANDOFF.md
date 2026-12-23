@@ -47,7 +47,7 @@ Split Bill is a Flutter app with a Czech UI. Friends shop together, and one pers
 - **Receipt reading** runs in the Supabase Edge Function `supabase/functions/scan-receipt`, which calls Gemini.
   - The Gemini key exists only as the Supabase secret `GEMINI_API_KEY`. It is never in the app.
   - The function accepts only signed-in users, at most 6 images and 12 MB, with a 55 s timeout.
-  - Offline, the app falls back to on-device ML Kit, which is weak (see open items).
+  - Offline, the app falls back to on-device ML Kit, which is less accurate. `receipt_ocr_layout.dart` groups its words into rows by position and `receipt_text_parser.dart` reads the items, quantities, discounts and total. A total that looks misread is dropped, because the assignment screen would spread the difference over everyone.
 - **Getting photos:**
   - The camera button opens the native document scanner. It also has a gallery shortcut: inside the scanner on Android, as a camera-or-gallery choice on iOS.
   - Some phones' scanners (seen on a Xiaomi) have no gallery shortcut. So the group screen's bottom bar has its own **Galerie** button, and the scan error screens have a "Vybrat fotky z galerie" link.
@@ -116,7 +116,7 @@ flutter run
 ## Open items
 
 - **Manual check on two phones: done and working** (as of 2026-12-04). A few friends are now testing the app in real use (release APK, `cz.splitbill.app`).
-- **Weak on-device receipt reading (ML Kit fallback):** `lib/features/receipt_scan/data/mlkit_receipt_scanner.dart` found only 1 item on a Tesco receipt. Names and prices come back as separate columns, and prices have suffixes like `19,90B`. A likely fix is pairing lines by their position on the photo. The user asked to be reminded.
+- **On-device receipt reading (rewritten 2026-12-23):** covered by made-up receipt layouts in `test/unit/receipt_text_parser_test.dart`, **not yet checked on real receipts on a phone**. When one reads badly, add its layout there as a test first. Spec in `docs/superpowers/`.
 - **Feature idea, not designed yet:** split a bill in a large group by entering only how many people share it.
 - **Login (built 2026-12-11, branch `design-critique-fixes`):** "Zabezpečit účet" links email+password or Google to the anonymous account (same user id, so groups stay); "Přihlásit se" on the welcome screen gets back into an existing account on a new phone (clears the local copy and outbox, then syncs). Sign-out exists for secured accounts only (wipes this phone, keeps the account). No password reset, no email confirmation yet. Spec/plan in `docs/superpowers/`. Needs `GOOGLE_WEB_CLIENT_ID` in `app.env` plus Google Cloud OAuth clients (web + Android with release and debug SHA-1) and the Google provider in Supabase; until then the Google button fails and email works. Live check: `dart run tool/auth_login_check.dart` (leaves one test user to delete in the Supabase dashboard).
 - **Smaller issues noted in the code review and deferred:**
