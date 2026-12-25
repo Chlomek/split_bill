@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../config/env.dart';
 import 'backend_api.dart';
 import 'google_auth.dart';
 
@@ -12,12 +14,28 @@ import 'google_auth.dart';
 class SupabaseBackendApi implements BackendApi {
   static const Duration callTimeout = Duration(seconds: 15);
 
+  /// Ending the old session is best effort, so don't keep the person waiting.
+  static const Duration logoutTimeout = Duration(seconds: 3);
+
   final GoogleAuth _google;
 
-  SupabaseBackendApi({GoogleAuth? google})
-    : _google = google ?? GoogleSignInAuth();
+  final SupabaseClient? _injected;
 
-  SupabaseClient get _client => Supabase.instance.client;
+  final Duration _signUpTimeout;
+
+  final GoTrueClient Function()? _signUpClient;
+
+  SupabaseBackendApi({
+    GoogleAuth? google,
+    SupabaseClient? client,
+    Duration signUpTimeout = callTimeout,
+    GoTrueClient Function()? signUpClient,
+  }) : _signUpTimeout = signUpTimeout,
+       _signUpClient = signUpClient,
+       _google = google ?? GoogleSignInAuth(),
+       _injected = client;
+
+  SupabaseClient get _client => _injected ?? Supabase.instance.client;
 
   @override
   AccountInfo get account {
@@ -64,11 +82,36 @@ class SupabaseBackendApi implements BackendApi {
         .timeout(callTimeout),
   );
 
+  /// Not `auth.signOut()`: the library drops the stored session before it
+  /// calls the server, so without signal the account would be lost from the
+  /// phone. The new anonymous session is made on a second client and taken
+  /// over only if it arrives in time: a timeout doesn't stop the request, and
+  /// a late reply must not replace the session after "offline" was reported.
+  /// The old session is then ended on the server if that still works.
   @override
-  Future<void> signOut() => guard(() async {
-    await _client.auth.signOut().timeout(callTimeout);
-    await _client.auth.signInAnonymously().timeout(callTimeout);
-  });
+  Future<void> signOut() async {
+    final old = _client.auth.currentSession?.accessToken;
+    final signUp = _signUpClient?.call() ?? _newSignUpClient();
+    await guard(() async {
+      final response = await signUp.signInAnonymously().timeout(_signUpTimeout);
+      await _client.auth.recoverSession(jsonEncode(response.session!.toJson()));
+    });
+    if (old == null) return;
+    try {
+      await _client.auth.admin
+          .signOut(old, scope: SignOutScope.local)
+          .timeout(logoutTimeout);
+    } on Object {
+      // This phone has forgotten the old session either way.
+    }
+  }
+
+  GoTrueClient _newSignUpClient() => GoTrueClient(
+    url: '${Env.supabaseUrl}/auth/v1',
+    headers: _client.auth.headers,
+    autoRefreshToken: false,
+    flowType: AuthFlowType.implicit,
+  );
 
   /// The linking already succeeded and updated the current user; a failed
   /// refresh must not turn that into a reported failure (a retry would fail).
