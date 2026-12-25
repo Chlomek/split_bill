@@ -6,6 +6,9 @@ import '../../../core/ui/backend_messages.dart';
 import '../../../core/ui/receipt_widgets.dart';
 import '../../../core/utils/iban_validator.dart';
 import '../../groups/application/group_providers.dart';
+import '../../app_update/application/app_update.dart';
+import '../application/account_actions.dart';
+import 'account_sheet.dart';
 import 'iban_setup_sheet.dart';
 
 /// Opens the profile sheet: display name and the account for QR payments.
@@ -57,6 +60,56 @@ class _ProfileSheetState extends ConsumerState<_ProfileSheet> {
     } else {
       setState(() => _saving = false);
     }
+  }
+
+  /// Whether the account survives a lost phone, and the way to fix it.
+  Widget _securityRow(BuildContext context) {
+    final account = ref.watch(accountProvider);
+    return Material(
+      color: AppColors.slip,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: AppColors.outline),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => showSecureAccountSheet(context),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  account.isAnonymous
+                      ? 'Nezabezpečený · při výměně telefonu přijdeš o skupiny'
+                      : (account.provider == 'google'
+                            ? 'Google účet'
+                            : account.email ?? 'E-mail'),
+                  style: TextStyle(
+                    fontSize: 15,
+                    color: account.isAnonymous
+                        ? AppColors.amber
+                        : AppColors.ink,
+                  ),
+                ),
+              ),
+              Text(
+                account.isAnonymous ? 'Zabezpečit' : 'Zobrazit',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.emeraldDark,
+                ),
+              ),
+              const Icon(
+                LucideIcons.chevronRight,
+                size: 18,
+                color: AppColors.outline,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -123,12 +176,28 @@ class _ProfileSheetState extends ConsumerState<_ProfileSheet> {
             ),
           ),
         ),
+        const SizedBox(height: 16),
+        const FieldLabel('Zabezpečení účtu'),
+        _securityRow(context),
         const SizedBox(height: 20),
         AppButton(
           label: 'Uložit',
           onPressed: _loaded && !_saving && _name.text.trim().isNotEmpty
               ? _save
               : null,
+        ),
+        const SizedBox(height: 14),
+        Center(
+          child: Text(
+            ref
+                .watch(installedVersionProvider)
+                .maybeWhen(
+                  data: (v) => 'Verze ${v.name} (${v.build})',
+                  orElse: () => '',
+                ),
+            key: const Key('app_version'),
+            style: const TextStyle(fontSize: 12, color: AppColors.muted),
+          ),
         ),
       ],
     );

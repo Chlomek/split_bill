@@ -56,4 +56,25 @@ void main() {
       );
     }
   });
+
+  test('sign-in errors map to their own types by code', () async {
+    final cases = <String, Matcher>{
+      'email_exists': isA<AuthEmailTaken>(),
+      'invalid_credentials': isA<AuthWrongPassword>(),
+      'identity_already_exists': isA<AuthIdentityTaken>(),
+      'weak_password': isA<AuthWeakPassword>(),
+      'email_address_invalid': isA<AuthInvalidEmail>(),
+      'over_request_rate_limit': isA<AuthRateLimited>(),
+      'over_email_send_rate_limit': isA<AuthRateLimited>(),
+    };
+    for (final entry in cases.entries) {
+      expect(
+        await errorFrom(
+          AuthApiException('x', statusCode: '400', code: entry.key),
+        ),
+        entry.value,
+        reason: entry.key,
+      );
+    }
+  });
 }

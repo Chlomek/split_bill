@@ -37,7 +37,7 @@ Future<void> shareInvite(Group group) async {
   await SharePlus.instance.share(
     ShareParams(
       text:
-          'Přidej se do skupiny „${group.name}“ ve Split Bill: $link '
+          'Přidej se do skupiny „${group.name}“ v Rozdělto: $link '
           '(kód ${formatInviteCode(group.inviteCode)})',
     ),
   );

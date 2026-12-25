@@ -2,6 +2,23 @@
 /// 1. SPAYD (Short Payment Descriptor - Czech QR Platba)
 /// 2. EPC QR (European Payments Council / SEPA QR)
 class QrPaymentService {
+  /// The message that goes with the QR image when the person who is owed
+  /// money shares it: it works as a reminder and as the payment details.
+  /// [account] is the Czech account number form, null for foreign IBANs.
+  static String shareText({
+    required String debtorName,
+    required String groupName,
+    required String amount,
+    required String? account,
+    required String iban,
+    required String message,
+  }) =>
+      '$debtorName, za „$groupName“ mi dlužíš $amount. '
+      'Zaplatit můžeš QR kódem v příloze, nebo na účet:\n'
+      '${account != null ? 'Účet: $account\n' : ''}'
+      'IBAN: $iban\n'
+      'Zpráva: $message';
+
   QrPaymentService._();
 
   /// Generates a Czech SPAYD (Short Payment Descriptor) string for "QR Platba".
@@ -58,7 +75,7 @@ class QrPaymentService {
       'EUR${amount.toStringAsFixed(2)}',
       '',
       '',
-      remittanceInfo ?? 'Split Bill',
+      remittanceInfo ?? 'Rozdělto',
     ];
     return lines.join('\n');
   }

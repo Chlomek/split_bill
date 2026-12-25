@@ -8,7 +8,9 @@ import '../backend/backend_api.dart';
 import '../backend/sync_service.dart';
 import '../storage/local_store.dart';
 
-enum OutboxKind { expense, settlement }
+/// deleteExpense / deleteSettlement: remove something the server may already
+/// have (a create whose answer was lost); the entry's id is the target's id.
+enum OutboxKind { expense, settlement, deleteExpense, deleteSettlement }
 
 /// waiting: not on the server yet. failed: the server refused it.
 /// sent: on the server, but the copy on the phone hasn't fetched it yet, so
@@ -135,10 +137,31 @@ class Outbox {
   /// Sends waiting entries in order. Only one flush runs at a time; one
   /// asked for while another runs makes that one go round again, so an
   /// entry added meanwhile is not left waiting.
+  /// While paused nothing is sent (an account switch is in progress).
+  bool _paused = false;
+
+  /// Stops sending and waits for a send in progress to end.
+  Future<void> pause() async {
+    _paused = true;
+    _timer?.cancel();
+    await idle;
+  }
+
+  /// Sends what is waiting again.
+  void resume() {
+    _paused = false;
+    flush();
+  }
+
   Future<void> flush() {
+    if (_paused) return Future.value();
     _dirty = true;
     return _flushing ??= _loop().whenComplete(() => _flushing = null);
   }
+
+  /// Waits for a send in progress. Until it ends, whether the server has an
+  /// entry is not known, so changing or discarding it could be lost.
+  Future<void> get idle => _flushing ?? Future.value();
 
   Future<void> _loop() async {
     while (_dirty) {
@@ -150,9 +173,18 @@ class Outbox {
   Future<void> _flush() async {
     _timer?.cancel();
     for (final entry in List.of(_entries)) {
+      if (_paused) break;
       if (entry.state != OutboxState.waiting) continue;
       try {
-        await _send(entry);
+        try {
+          await _send(entry);
+        } on BackendRejected catch (e) {
+          // Deleting what the server never had is done already.
+          final isDelete =
+              entry.kind == OutboxKind.deleteExpense ||
+              entry.kind == OutboxKind.deleteSettlement;
+          if (!(isDelete && e.code == 'SB404')) rethrow;
+        }
         _replace(entry.copyWith(state: OutboxState.sent));
         _attempt = 0;
       } on BackendOffline {
@@ -194,6 +226,13 @@ class Outbox {
     OutboxKind.settlement => _api.rpc('add_settlement', {
       'p_settlement': entry.payload['settlement'],
     }),
+    OutboxKind.deleteExpense => _api.rpc('delete_expense', {
+      'p_expense_id': entry.id,
+      'p_expected_updated_at': null,
+    }),
+    OutboxKind.deleteSettlement => _api.rpc('delete_settlement', {
+      'p_settlement_id': entry.id,
+    }),
   };
 
   Future<void> retry(String id) async {
@@ -206,6 +245,16 @@ class Outbox {
 
   Future<void> discard(String id) async {
     _entries.removeWhere((e) => e.id == id);
+    await _persist();
+  }
+
+  /// Drops every entry, sent or not. For when another account signs in on
+  /// this phone: what the old account hadn't sent must not be sent as the
+  /// new one.
+  Future<void> clear() async {
+    await idle;
+    _timer?.cancel();
+    _entries.clear();
     await _persist();
   }
 

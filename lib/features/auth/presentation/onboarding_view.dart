@@ -5,6 +5,7 @@ import '../../../core/config/theme.dart';
 import '../../../core/ui/backend_messages.dart';
 import '../../../core/ui/receipt_widgets.dart';
 import '../../groups/application/group_providers.dart';
+import 'account_sheet.dart';
 
 /// First-launch screen: guest mode only needs a display name.
 class OnboardingView extends ConsumerStatefulWidget {
@@ -33,6 +34,10 @@ class _OnboardingViewState extends ConsumerState<OnboardingView> {
       _error = null;
     });
     try {
+      // This phone may already be signed in to an account that has a name
+      // (a sign-in whose data didn't load): never overwrite it.
+      await ref.read(groupActionsProvider).refresh();
+      if (await ref.read(profileProvider.future) != null) return;
       await ref.read(groupActionsProvider).saveProfile(name: name);
     } on Exception catch (e) {
       // Keep the typed name; they can try again once online.
@@ -63,7 +68,7 @@ class _OnboardingViewState extends ConsumerState<OnboardingView> {
                     child: Column(
                       children: [
                         Text(
-                          'SPLIT BILL',
+                          'ROZDĚLTO',
                           style: AppFonts.money(
                             size: 13,
                             color: AppColors.muted,
@@ -112,12 +117,22 @@ class _OnboardingViewState extends ConsumerState<OnboardingView> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-              child: SizedBox(
-                width: double.infinity,
-                child: AppButton(
-                  label: 'Začít',
-                  onPressed: canContinue ? _continue : null,
-                ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: double.infinity,
+                    child: AppButton(
+                      label: 'Začít',
+                      onPressed: canContinue ? _continue : null,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  TextButton(
+                    onPressed: _saving ? null : () => showSignInSheet(context),
+                    child: const Text('Už mám účet · Přihlásit se'),
+                  ),
+                ],
               ),
             ),
           ],

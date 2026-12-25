@@ -59,6 +59,55 @@ void main() {
       expect(r.cost['pepa'], closeTo(10000 / 3, 0.001));
     });
 
+    test(
+      'leaving one person out of an everyone line splits it between the rest',
+      () {
+        final l = line('wine', 1, 300);
+        final a = AssignmentCalculator.leaveOut(l, members, 'kaja')!;
+        expect(a.everyone, isFalse);
+        expect(a.pieces, {'ty': 1, 'pepa': 1});
+        final r = AssignmentCalculator.splitLine(l, a, members);
+        expect(r.cost['ty'], 15000);
+        expect(r.cost['pepa'], 15000);
+        expect(r.cost['kaja'], 0);
+        expect(r.open, 0);
+      },
+    );
+
+    test(
+      'leaving out is only for single-piece lines and groups of two or more',
+      () {
+        expect(
+          AssignmentCalculator.leaveOut(line('beer', 6, 330), members, 'ty'),
+          isNull,
+        );
+        expect(
+          AssignmentCalculator.leaveOut(line('wine', 1, 300), const [
+            'ty',
+          ], 'ty'),
+          isNull,
+        );
+      },
+    );
+
+    test('everyone tapped one by one becomes the everyone flag again', () {
+      final all = AssignmentCalculator.normalizeEveryone(
+        const LineAssignment(pieces: {'ty': 1, 'pepa': 1, 'kaja': 1}),
+        line('wine', 1, 300),
+        members,
+      );
+      expect(all.everyone, isTrue);
+      expect(all.pieces, isEmpty);
+
+      final some = AssignmentCalculator.normalizeEveryone(
+        const LineAssignment(pieces: {'ty': 1, 'pepa': 1}),
+        line('wine', 1, 300),
+        members,
+      );
+      expect(some.everyone, isFalse);
+      expect(some.pieces, {'ty': 1, 'pepa': 1});
+    });
+
     test('everyone mode ignores taps', () {
       final r = AssignmentCalculator.splitLine(
         line('bread', 1, 90),
@@ -70,6 +119,33 @@ void main() {
   });
 
   group('calculate', () {
+    test('canSave: open priced lines are fine, an unpriced line is not', () {
+      final partial = AssignmentCalculator.calculate(
+        lines: [line('a', 1, 100), line('b', 1, 50)],
+        assignments: const {
+          'a': LineAssignment(pieces: {'ty': 1}),
+        },
+        members: members,
+      );
+      expect(partial.isComplete, isFalse);
+      expect(partial.canSave, isTrue);
+      expect(partial.openMinor, 5000);
+
+      final unpriced = AssignmentCalculator.calculate(
+        lines: [line('a', 1, 100), line('b', 1, 0)],
+        assignments: const {},
+        members: members,
+      );
+      expect(unpriced.canSave, isFalse);
+
+      final empty = AssignmentCalculator.calculate(
+        lines: const [],
+        assignments: const {},
+        members: members,
+      );
+      expect(empty.canSave, isFalse);
+    });
+
     test('a tip is shared in proportion and shares add up to the total', () {
       final result = AssignmentCalculator.calculate(
         lines: [line('a', 1, 300), line('b', 1, 100)],

@@ -153,10 +153,24 @@ void main() {
     expect(find.text('Restaurace U Medvídka'), findsOneWidget);
     expect(find.text('302,50 Kč'), findsWidgets);
 
-    // The money arrived.
+    // The money arrived: the debt row opens the QR screen, which asks for
+    // the account (none set) but still lets you confirm cash.
+    await tester.tap(find.text('+302,50 Kč').first);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Pro QR platbu potřebuješ zadat svůj účet.'),
+      findsOneWidget,
+    );
+    // The "Uloženo" snackbar from saving still floats over the footer.
+    ScaffoldMessenger.of(
+      tester.element(find.text('Přišly peníze?')),
+    ).clearSnackBars();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Přišly peníze?'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ano, přišly'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Všichni ti zaplatili · Hotovo'));
     await tester.pumpAndSettle();
     expect(
       find.text('Vše je vyrovnáno, nikdo nikomu nic nedluží.'),

@@ -92,6 +92,10 @@ class AppTheme {
   static const Color negativeColor = AppColors.red;
 
   /// Colour for a balance: green when owed, red when owing, ink when settled.
+  ///
+  /// The rule for amounts everywhere: money that comes to you is "+" and
+  /// green, money you owe is "−" and red (both with `signed: true`). Money
+  /// between other people, and totals, stay ink without a sign.
   static Color balanceColor(double balance) {
     if (balance > 0.005) return positiveColor;
     if (balance < -0.005) return negativeColor;

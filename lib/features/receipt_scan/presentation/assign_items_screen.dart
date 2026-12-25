@@ -10,6 +10,7 @@ import '../../../core/routing/route_names.dart';
 import '../../../core/ui/backend_messages.dart';
 import '../../../core/ui/receipt_widgets.dart';
 import '../../../core/utils/assignment_calculator.dart';
+import '../../../core/utils/assignment_merge.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/split_calculator.dart';
 import '../../expenses/domain/expense.dart';
@@ -101,6 +102,12 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
   String? _source;
   Expense? _editing;
 
+  /// The lines and assignments as they were when an existing expense was
+  /// opened, to tell what this person changed if someone else saves first.
+  List<MergeLine>? _original;
+  String? _originalPayer;
+  String? _originalTitle;
+
   String _selected = '';
   String? _payer;
   _Notice? _notice;
@@ -148,6 +155,9 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
             pieces: Map.of(item.pieces),
           ),
       };
+      _original = _mergeView(_lines, _assign);
+      _originalPayer = _payer;
+      _originalTitle = _title;
     } else {
       final merchant = scan?.merchantName?.trim() ?? '';
       if (merchant.isNotEmpty) _title = merchant;
@@ -229,12 +239,31 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
     }
 
     if (a.everyone) {
-      setState(() {
-        _over = null;
-        _notice = _Notice(
-          '${line.name} platí všichni. Zrušíš to v režimu Všichni.',
-        );
-      });
+      // Everyone shares it: tapping a person leaves them out, so "everyone
+      // except one" is two taps. Multi-piece lines are handed out by piece.
+      final rest = AssignmentCalculator.leaveOut(
+        line.receiptLine,
+        members,
+        _selected,
+      );
+      if (rest == null) {
+        setState(() {
+          _over = null;
+          _notice = _Notice(
+            '${line.name} platí všichni. Zrušíš to v režimu Všichni.',
+          );
+        });
+        return;
+      }
+      _setLine(
+        line.id,
+        rest,
+        _Notice(
+          '${line.name}: ${_name(d, _selected)} vynechán(a), ostatní po '
+          '${_kc(line.lineTotal / rest.takers(members).length)}.',
+          undo,
+        ),
+      );
       return;
     }
 
@@ -250,7 +279,15 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
               '${after.length > 1 ? ', po ${_kc(line.lineTotal / after.length)}' : ''}.',
               undo,
             );
-      _setLine(line.id, a.withPieces(sel, on ? 0 : 1), notice);
+      _setLine(
+        line.id,
+        AssignmentCalculator.normalizeEveryone(
+          a.withPieces(sel, on ? 0 : 1),
+          line.receiptLine,
+          members,
+        ),
+        notice,
+      );
       return;
     }
 
@@ -460,12 +497,23 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
     setState(() => _saving = true);
     final messenger = ScaffoldMessenger.of(context);
     final router = GoRouter.of(context);
-    final shares = result.sharesInCrowns;
-    final lines = _lines.map((l) => l.copy()).toList();
-    final assign = Map.of(_assign);
+    var lines = _lines.map((l) => l.copy()).toList();
+    var assign = Map.of(_assign);
+    var merged = false;
 
     try {
-      await _saveExpense(shares, lines, assign);
+      try {
+        await _saveExpense(_sharesOf(result), lines, assign);
+      } on BackendConflict {
+        // Someone saved this receipt meanwhile, typically claiming their
+        // own items. Put this person's changes on top of that copy and try
+        // once more; if the lines themselves changed, give up as before.
+        final retry = await _mergeLatest(lines, assign);
+        if (retry == null) rethrow;
+        (lines, assign, result) = retry;
+        merged = true;
+        await _saveExpense(_sharesOf(result), lines, assign);
+      }
     } on Exception catch (e) {
       // Only an edit reaches the server here; a new expense waits in the
       // outbox and never fails this way.
@@ -479,6 +527,7 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
       return;
     }
 
+    final shares = _sharesOf(result);
     final meId = d.me?.id;
     final othersOwe = shares.entries
         .where((e) => e.key != _payer)
@@ -486,13 +535,33 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-          _payer == meId && othersOwe > 0
+          merged
+              ? 'Mezitím si někdo vzal položky, spojili jsme to.'
+              : result.openMinor > 0
+              ? 'Uloženo. Zbývá rozdělit ${_kcMinor(result.openMinor)}, '
+                    'ostatní si položky doplní.'
+              : _payer == meId && othersOwe > 0
               ? 'Uloženo. Ostatní ti pošlou ${_kc(othersOwe)}.'
               : 'Výdaj uložen a dluhy přepočítány.',
         ),
       ),
     );
     router.go(RouteNames.groupDetail(widget.groupId));
+  }
+
+  /// What is stored per member. Whatever nobody has claimed yet goes into
+  /// the payer's share, so the shares always add up to the receipt total
+  /// and every app version computes the same balances. The items keep who
+  /// took what, so the open amount is worked out again from them.
+  Map<String, double> _sharesOf(AssignmentResult result) {
+    final minor = Map<String, int>.of(result.shares);
+    if (result.openMinor > 0) {
+      final payer = _payer!;
+      minor[payer] = (minor[payer] ?? 0) + result.openMinor;
+    }
+    return {
+      for (final e in minor.entries) e.key: SplitCalculator.fromMinor(e.value),
+    };
   }
 
   Future<void> _saveExpense(
@@ -526,6 +595,100 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
               ),
           ],
         );
+  }
+
+  static List<MergeLine> _mergeView(
+    List<_Line> lines,
+    Map<String, LineAssignment> assign,
+  ) => [
+    for (final l in lines)
+      MergeLine(
+        name: l.name,
+        quantity: l.quantity,
+        lineTotal: l.lineTotal,
+        a: assign[l.id] ?? LineAssignment.none,
+      ),
+  ];
+
+  /// After a conflict: the server's latest copy of the expense with this
+  /// person's changes merged in, or null when that can't be done safely.
+  Future<(List<_Line>, Map<String, LineAssignment>, AssignmentResult)?>
+  _mergeLatest(List<_Line> lines, Map<String, LineAssignment> assign) async {
+    final original = _original;
+    final id = _editing?.id;
+    if (original == null || id == null) return null;
+    final GroupDetail? fresh;
+    try {
+      fresh = await ref.read(groupDetailProvider(widget.groupId).future);
+    } on Exception {
+      return null;
+    }
+    final expense = fresh?.expenses.where((e) => e.id == id).firstOrNull;
+    if (fresh == null || expense == null || expense.updatedAt == null) {
+      return null;
+    }
+    final items = fresh.itemsOf(id);
+    final latest = [
+      for (final i in items)
+        MergeLine(
+          name: i.name,
+          quantity: i.quantity,
+          lineTotal: i.lineTotal,
+          a: LineAssignment(
+            everyone: i.everyone,
+            restToEveryone: i.restToEveryone,
+            pieces: Map.of(i.pieces),
+          ),
+        ),
+    ];
+    final mergedAssign = AssignmentMerge.merge(
+      original: original,
+      mine: _mergeView(lines, assign),
+      latest: latest,
+    );
+    if (mergedAssign == null) return null;
+    // Keep someone else's change of payer or title unless this person
+    // changed it too, in which case don't guess.
+    final payer = AssignmentMerge.field(
+      _originalPayer,
+      _payer,
+      expense.paidByMemberId,
+    );
+    final title = AssignmentMerge.field(_originalTitle, _title, expense.title);
+    if (!payer.ok || !title.ok) return null;
+
+    final nextLines = [
+      for (final i in items)
+        _Line(
+          id: i.id,
+          name: i.name,
+          quantity: i.quantity,
+          lineTotal: i.lineTotal,
+          discount: i.discount,
+        ),
+    ];
+    final nextAssign = {
+      for (var k = 0; k < items.length; k++) items[k].id: mergedAssign[k],
+    };
+    final result = AssignmentCalculator.calculate(
+      lines: nextLines.map((l) => l.receiptLine).toList(),
+      assignments: nextAssign,
+      members: _memberIds(fresh),
+      receiptTotal: _receiptTotal,
+    );
+    _editing = expense;
+    _original = latest;
+    _originalPayer = expense.paidByMemberId;
+    _originalTitle = expense.title;
+    _payer = payer.value;
+    _title = title.value ?? _title;
+    if (mounted) {
+      setState(() {
+        _lines = nextLines.map((l) => l.copy()).toList();
+        _assign = Map.of(nextAssign);
+      });
+    }
+    return (nextLines, nextAssign, result);
   }
 
   void _askLeave() => setState(() {
@@ -1033,7 +1196,7 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
                           Expanded(
                             child: AppButton(
                               label: 'Zůstat',
-                              kind: AppButtonKind.dark,
+                              kind: AppButtonKind.primary,
                               height: 44,
                               onPressed: () => setState(() => _leaving = false),
                             ),
@@ -1061,7 +1224,7 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
                           Expanded(
                             child: AppButton(
                               label: 'Ano, dělit',
-                              kind: AppButtonKind.dark,
+                              kind: AppButtonKind.primary,
                               height: 44,
                               onPressed: () => _confirmOver(d),
                             ),
@@ -1223,14 +1386,16 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
                   Expanded(
                     child: AppButton(
                       label: 'Zkontrolovat',
-                      onPressed: open || _saving
+                      onPressed: !result.canSave || _saving
                           ? null
                           : () => _openSummary(d, result),
                       trailing: Text(
                         _kcMinor(result.grandMinor),
                         style: AppFonts.money(
                           size: 16,
-                          color: open ? AppColors.mutedStrong : Colors.white,
+                          color: result.canSave && !_saving
+                              ? Colors.white
+                              : AppColors.mutedStrong,
                         ),
                       ),
                     ),
@@ -1571,7 +1736,7 @@ class _EditLineSheetState extends State<_EditLineSheet> {
             Expanded(
               child: AppButton(
                 label: 'Hotovo',
-                kind: AppButtonKind.dark,
+                kind: AppButtonKind.primary,
                 onPressed: () => Navigator.of(context).pop(false),
               ),
             ),
@@ -1712,6 +1877,26 @@ class _SummarySheet extends StatelessWidget {
                         color: AppColors.muted,
                       ),
                     ),
+                  const SizedBox(height: 9),
+                ],
+                if (result.openMinor > 0) ...[
+                  LeaderRow(
+                    label: Text(
+                      'Nerozděleno · zatím platí '
+                      '${payerIsMe ? 'ty' : nameOf(payer)}',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                    amount: _kc(result.openMinor),
+                    amountStyle: AppFonts.money(color: AppColors.muted),
+                  ),
+                  const Text(
+                    'Ostatní si své položky doplní později.',
+                    style: TextStyle(fontSize: 12, color: AppColors.muted),
+                  ),
                   const SizedBox(height: 9),
                 ],
                 const DashedRule(),

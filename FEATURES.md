@@ -78,6 +78,7 @@ Aplikace má abstraktní rozhraní umožňující kdykoliv vyměnit nebo kombino
 2. **Lokální offline záloha (`MlKitReceiptScanner`)**:
    - `google_mlkit_text_recognition`.
    - Zpracování přímo v zařízení bez nutnosti internetu a bez nákladů na API.
+   - Skládá řádky podle polohy na fotce: názvy a ceny ve sloupcích, množství, slevy, celkovou částku i překrývající se fotky dlouhé účtenky.
    - Slouží jako automatický fallback, pokud není zadán API klíč nebo je zařízení offline.
 3. **Správce limitů (`TierAwareReceiptScanner`)**:
    - Řídí kvótu bezplatných AI skenů pro neplatící uživatele a neomezené skenování pro předplatitele.

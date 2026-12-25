@@ -17,7 +17,7 @@ void main() {
     final png = await tester.runAsync(
       () => QrImageService.paymentCardPng(
         payload: payload,
-        heading: 'Split Bill · Chata Krkonoše',
+        heading: 'Rozdělto · Chata Krkonoše',
         title: 'Pepa → Kája',
         amount: '1 060 Kč',
         footer: 'QR Platba · CZK · naskenuj v bance',

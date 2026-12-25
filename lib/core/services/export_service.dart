@@ -27,7 +27,7 @@ class ExportService {
       ShareParams(
         files: [XFile(file.path)],
         text: 'Exported expenses for group "$groupName"',
-        subject: 'Split Bill Export - $groupName',
+        subject: 'Rozdělto export - $groupName',
       ),
     );
   }

@@ -5,8 +5,10 @@ import '../../../core/storage/local_store.dart';
 import '../../../core/backend/backend_api.dart';
 import '../../../core/sync/migration_service.dart';
 import '../../../core/sync/outbox.dart';
+import '../../../core/utils/assignment_calculator.dart';
 import '../../../core/utils/balance_calculator.dart';
 import '../../../core/utils/debt_simplifier.dart';
+import '../../../core/utils/split_calculator.dart';
 import '../../auth/data/profile_repository.dart';
 import '../../auth/domain/user_profile.dart';
 import '../../expenses/data/expense_repository.dart';
@@ -46,6 +48,11 @@ class GroupDetail {
   /// Member ID -> net balance (positive = is owed, negative = owes).
   final Map<String, double> balances;
 
+  /// Expense ID to the amount nobody has claimed yet, in minor units; only
+  /// receipts with something left. Worked out from the saved item
+  /// assignments, because the payer's share already includes it.
+  final Map<String, int> unsplitMinor;
+
   /// Minimal list of payments that settles the whole group.
   final List<SettlementDebt> debts;
 
@@ -73,6 +80,7 @@ class GroupDetail {
     required this.settlements,
     this.events = const [],
     required this.balances,
+    this.unsplitMinor = const {},
     required this.debts,
     required this.me,
     this.pendingIds = const {},
@@ -114,6 +122,16 @@ class GroupDetail {
           ..sort((a, b) => b.amount.compareTo(a.amount)));
 
   double get myBalance => me == null ? 0 : balances[me!.id] ?? 0;
+
+  /// What nobody has claimed yet on an expense, in crowns (0 when fully
+  /// split). It sits in the payer's share until someone claims it.
+  double unsplitOf(String expenseId) =>
+      SplitCalculator.fromMinor(unsplitMinor[expenseId] ?? 0);
+
+  /// Receipts with something still unclaimed, newest first.
+  List<Expense> get unsplitExpenses =>
+      expenses.where((e) => (unsplitMinor[e.id] ?? 0) > 0).toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
   String memberName(String memberId) {
     for (final member in members) {
@@ -159,8 +177,35 @@ final groupDetailProvider = FutureProvider.family<GroupDetail?, String>((
     ...expenses.map((e) => e.id),
     ...settlements.map((s) => s.id),
   };
+  // Deletions not on the server yet: the item is gone from every view
+  // already, even if the copy from the server still has it.
+  final deletedIds = <String>{};
   for (final entry in ref.read(outboxProvider).entries) {
-    if (entry.groupId != groupId || knownIds.contains(entry.id)) continue;
+    if (entry.groupId != groupId) continue;
+    if (entry.kind == OutboxKind.deleteExpense ||
+        entry.kind == OutboxKind.deleteSettlement) {
+      deletedIds.add(entry.id);
+    }
+  }
+  if (deletedIds.isNotEmpty) {
+    expenses.removeWhere((e) => deletedIds.contains(e.id));
+    splits.removeWhere((s) => deletedIds.contains(s.expenseId));
+    items.removeWhere((i) => deletedIds.contains(i.expenseId));
+    settlements.removeWhere((s) => deletedIds.contains(s.id));
+  }
+  for (final entry in ref.read(outboxProvider).entries) {
+    if (entry.groupId != groupId || deletedIds.contains(entry.id)) continue;
+    if (knownIds.contains(entry.id)) {
+      // The server has it. A waiting expense is a later version of it (its
+      // first answer was lost, then it was edited): show that version.
+      if (entry.kind != OutboxKind.expense ||
+          entry.state != OutboxState.waiting) {
+        continue;
+      }
+      expenses.removeWhere((e) => e.id == entry.id);
+      splits.removeWhere((s) => s.expenseId == entry.id);
+      items.removeWhere((i) => i.expenseId == entry.id);
+    }
     // A sent one is on the server already: counted, without a badge,
     // until the copy on the phone has it.
     if (entry.state == OutboxState.failed) {
@@ -182,6 +227,8 @@ final groupDetailProvider = FutureProvider.family<GroupDetail?, String>((
         ]);
       case OutboxKind.settlement:
         settlements.add(Settlement.fromJson(_json(p['settlement'])));
+      case OutboxKind.deleteExpense || OutboxKind.deleteSettlement:
+        break; // handled above
     }
   }
 
@@ -211,6 +258,7 @@ final groupDetailProvider = FutureProvider.family<GroupDetail?, String>((
         if (e.groupId == groupId) e,
     ],
     balances: balances,
+    unsplitMinor: _unsplitAmounts(expenses, items, members),
     debts: DebtSimplifier.simplifyDebts(balances),
     me: me,
     pendingIds: pendingIds,
@@ -219,6 +267,47 @@ final groupDetailProvider = FutureProvider.family<GroupDetail?, String>((
     lastSyncedAt: ref.read(localStoreProvider).lastSyncedAt,
   );
 });
+
+/// Per expense, what the saved item assignments leave unclaimed.
+Map<String, int> _unsplitAmounts(
+  List<Expense> expenses,
+  List<ExpenseItem> items,
+  List<GroupMember> members,
+) {
+  final memberIds = members.map((m) => m.id).toList();
+  final byExpense = <String, List<ExpenseItem>>{};
+  for (final item in items) {
+    (byExpense[item.expenseId] ??= []).add(item);
+  }
+  final result = <String, int>{};
+  for (final expense in expenses) {
+    final lines = byExpense[expense.id];
+    if (lines == null) continue;
+    final open = AssignmentCalculator.calculate(
+      lines: [
+        for (final i in lines)
+          ReceiptLine(
+            id: i.id,
+            name: i.name,
+            quantity: i.quantity,
+            lineTotal: i.lineTotal,
+          ),
+      ],
+      assignments: {
+        for (final i in lines)
+          i.id: LineAssignment(
+            everyone: i.everyone,
+            restToEveryone: i.restToEveryone,
+            pieces: i.pieces,
+          ),
+      },
+      members: memberIds,
+      receiptTotal: expense.totalAmount,
+    ).openMinor;
+    if (open > 0) result[expense.id] = open;
+  }
+  return result;
+}
 
 Map<String, dynamic> _json(Object? value) =>
     Map<String, dynamic>.from(value as Map);
@@ -348,6 +437,7 @@ class GroupActions {
         ),
     ];
     final lines = items?.call(expense.id) ?? const <ExpenseItem>[];
+    if (expenseId != null) await _ref.read(outboxProvider).idle;
     if (expenseId == null || _unsent(expenseId) != null) {
       // New, or not on the server yet: goes through the outbox (replacing
       // what was waiting), so it survives having no signal.
@@ -387,9 +477,10 @@ class GroupActions {
     String expenseId, {
     DateTime? expectedUpdatedAt,
   }) async {
-    if (_unsent(expenseId) != null) {
-      // Never reached the server: just drop it from this phone.
-      await _ref.read(outboxProvider).discard(expenseId);
+    await _ref.read(outboxProvider).idle;
+    final unsent = _unsent(expenseId);
+    if (unsent != null) {
+      await _deleteUnsent(unsent, OutboxKind.deleteExpense);
     } else {
       final expected = await _serverVersion(expenseId, expectedUpdatedAt);
       await _onConflictReload(
@@ -399,6 +490,28 @@ class GroupActions {
       );
     }
     _refresh();
+  }
+
+  /// Deletes something this phone hasn't had confirmed. A refused one is not
+  /// on the server, so it is just dropped. A waiting one may be: its answer
+  /// can have been lost after the server stored it, and dropping it here
+  /// would bring it back at the next refresh. So it becomes a delete in the
+  /// outbox, which also works without signal, and a server that never had it
+  /// counts as done.
+  Future<void> _deleteUnsent(OutboxEntry unsent, OutboxKind deleteKind) async {
+    final outbox = _ref.read(outboxProvider);
+    if (unsent.state == OutboxState.failed) {
+      await outbox.discard(unsent.id);
+      return;
+    }
+    await outbox.add(
+      OutboxEntry(
+        id: unsent.id,
+        groupId: unsent.groupId,
+        kind: deleteKind,
+        payload: const {},
+      ),
+    );
   }
 
   /// The outbox entry for [id] that the server doesn't have yet.
@@ -471,8 +584,10 @@ class GroupActions {
   }
 
   Future<void> deleteSettlement(String settlementId) async {
-    if (_unsent(settlementId) != null) {
-      await _ref.read(outboxProvider).discard(settlementId);
+    await _ref.read(outboxProvider).idle;
+    final unsent = _unsent(settlementId);
+    if (unsent != null) {
+      await _deleteUnsent(unsent, OutboxKind.deleteSettlement);
     } else {
       await _ref
           .read(settlementRepositoryProvider)
@@ -485,6 +600,30 @@ class GroupActions {
   Future<void> retryUnsaved(String id) async {
     await _ref.read(outboxProvider).retry(id);
     _refresh();
+  }
+
+  /// After signing in to an account on this phone, its profile is rebuilt
+  /// from the member row the server has. Without one (the sign-in's refresh
+  /// failed) the app would ask for a name and overwrite the real one.
+  /// Returns whether a profile was made.
+  Future<bool> adoptExistingProfile() async {
+    final store = _ref.read(localStoreProvider);
+    final api = _ref.read(backendApiProvider);
+    final me = api.userId;
+    if (store.profile != null || me == null) return false;
+    final mine = store.members
+        .where((m) => m.userId == me && m.displayName.isNotEmpty)
+        .firstOrNull;
+    if (mine == null) return false;
+    store.profile = UserProfile(
+      id: me,
+      email: api.account.email ?? '',
+      name: mine.displayName,
+      createdAt: DateTime.now(),
+    );
+    await store.save();
+    _ref.invalidate(profileProvider);
+    return true;
   }
 
   /// Drops a failed entry from this phone ("Zahodit").
@@ -502,6 +641,7 @@ class GroupActions {
       }
       await _ref.read(outboxProvider).flush();
       await _ref.read(syncServiceProvider).refresh();
+      await adoptExistingProfile();
     } on Exception {
       // Shown through syncStatusProvider.
     }

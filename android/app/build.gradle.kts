@@ -8,8 +8,7 @@ plugins {
 }
 
 // Release signing: android/key.properties (not in git) names the keystore
-// and its passwords. Without it, release builds use the debug key, so
-// `flutter run --release` still works on a fresh checkout.
+// and its passwords. Without it, release builds fail (see taskGraph below).
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
@@ -52,18 +51,44 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Installs next to the release app instead of replacing it:
+            // a different signing key would make Android uninstall the
+            // release app (and its data) first.
+            applicationIdSuffix = ".debug"
+        }
         release {
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            // Without the keystore the release build fails (see the check
+            // below); the debug key is only a placeholder so the project
+            // still configures for debug builds.
             signingConfig = if (keystorePropertiesFile.exists()) {
                 signingConfigs.getByName("release")
             } else {
-                logger.warn("android/key.properties missing: release build signed with the DEBUG key.")
                 signingConfigs.getByName("debug")
             }
         }
+    }
+}
+
+// A release APK signed with the debug key can't be installed over the real
+// release app: Android makes the user uninstall first and lose their data.
+// So refuse to build one instead of warning.
+gradle.taskGraph.whenReady {
+    val buildsRelease = allTasks.any {
+        it.project == project && it.name.endsWith("Release") &&
+            (it.name.startsWith("assemble") || it.name.startsWith("bundle") ||
+                it.name.startsWith("package"))
+    }
+    if (buildsRelease && !keystorePropertiesFile.exists()) {
+        throw GradleException(
+            "android/key.properties is missing: refusing to build a release " +
+                "signed with the debug key. Copy key.properties.example and " +
+                "fill in the keystore, or build with --debug."
+        )
     }
 }
 

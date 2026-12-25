@@ -227,4 +227,60 @@ void main() {
     expect(seen, contains(1));
     await sub.cancel();
   });
+
+  test('paused: nothing is sent until resumed', () async {
+    final o = outbox();
+    await o.pause();
+    await o.add(expenseEntry('e1'));
+    expect(api.calls.where((c) => c.$1 == 'save_expense'), isEmpty);
+    expect(o.entries.single.state, OutboxState.waiting);
+
+    o.resume();
+    await o.idle;
+    expect(api.calls.where((c) => c.$1 == 'save_expense'), hasLength(1));
+  });
+
+  test('pause waits for a send in progress and stops the rest', () async {
+    final first = Completer<Object?>();
+    api.handler = (fn, _) => fn == 'save_expense' ? first.future : null;
+    final o = outbox();
+    await preload([expenseEntry('e1'), expenseEntry('e2')]);
+    final restarted = outbox();
+    final sending = restarted.flush();
+    await Future<void>.delayed(Duration.zero);
+
+    var paused = false;
+    final pausing = restarted.pause().then((_) => paused = true);
+    await Future<void>.delayed(Duration.zero);
+    expect(paused, isFalse); // still waiting for the send in progress
+
+    first.complete(null);
+    await pausing;
+    await sending;
+    expect(
+      api.calls.where((c) => c.$1 == 'save_expense'),
+      hasLength(1), // e2 was not sent after the pause
+    );
+    expect(o.entries, isEmpty);
+  });
+
+  test(
+    'a delete of something the server does not have counts as done',
+    () async {
+      api.fail('delete_expense', BackendRejected('SB404', 'expense not found'));
+      final o = outbox();
+
+      await o.add(
+        const OutboxEntry(
+          id: 'e1',
+          groupId: 'g1',
+          kind: OutboxKind.deleteExpense,
+          payload: {},
+        ),
+      );
+
+      expect(api.callsOf('delete_expense').single['p_expense_id'], 'e1');
+      expect(o.entries, isEmpty);
+    },
+  );
 }

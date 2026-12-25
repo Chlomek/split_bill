@@ -168,4 +168,17 @@ void main() {
     expect(store.groups.map((g) => g.id), ['g3']);
     expect(store.members.single.groupId, 'g3');
   });
+
+  test('reset drops an answer that was already on its way', () async {
+    final late = Completer<Object?>();
+    api.handler = (fn, _) => late.future;
+    final service = sync();
+    final pending = service.refresh();
+    service.reset();
+
+    late.complete(snapshot());
+    await pending;
+
+    expect(store.groups.single.id, 'old'); // untouched
+  });
 }

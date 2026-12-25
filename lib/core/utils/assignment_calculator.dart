@@ -122,6 +122,9 @@ class AssignmentResult {
   /// Lines that still have something unassigned or no price, in order.
   final List<String> openLineIds;
 
+  /// Every line has a price.
+  final bool allPriced;
+
   const AssignmentResult({
     required this.shares,
     required this.openMinor,
@@ -130,12 +133,18 @@ class AssignmentResult {
     required this.differenceShares,
     required this.lines,
     required this.openLineIds,
+    this.allPriced = true,
   });
 
   /// Positive for a tip or service charge, negative for a discount.
   int get differenceMinor => grandMinor - itemsMinor;
 
   bool get isComplete => openLineIds.isEmpty && lines.isNotEmpty;
+
+  /// The receipt can be saved: it has lines and all of them are priced.
+  /// Unassigned amounts don't block it; the payer carries them until
+  /// someone claims them.
+  bool get canSave => lines.isNotEmpty && allPriced;
 
   /// Shares in crowns, for storing the expense.
   Map<String, double> get sharesInCrowns => {
@@ -146,6 +155,41 @@ class AssignmentResult {
 
 class AssignmentCalculator {
   AssignmentCalculator._();
+
+  /// A single-piece line that everyone shares, with [memberId] left out: the
+  /// rest take it one share each. Stored as ordinary per-person shares, so
+  /// older app versions read it correctly. Null when that isn't possible:
+  /// a multi-piece line (hand out the pieces instead) or fewer than two
+  /// members.
+  static LineAssignment? leaveOut(
+    ReceiptLine line,
+    List<String> members,
+    String memberId,
+  ) {
+    if (line.pieces != 1 || members.length < 2) return null;
+    return LineAssignment(
+      pieces: {
+        for (final m in members)
+          if (m != memberId) m: 1,
+      },
+    );
+  }
+
+  /// When every member of a single-piece line has been tapped, it is the same
+  /// as "everyone": return it in that form (so it reads "Všichni").
+  static LineAssignment normalizeEveryone(
+    LineAssignment a,
+    ReceiptLine line,
+    List<String> members,
+  ) {
+    if (line.pieces == 1 &&
+        members.length > 1 &&
+        !a.everyone &&
+        members.every((m) => a.piecesOf(m) > 0)) {
+      return LineAssignment(everyone: true, restToEveryone: a.restToEveryone);
+    }
+    return a;
+  }
 
   /// Splits one line between [members] according to [a].
   static LineSplit splitLine(
@@ -291,6 +335,7 @@ class AssignmentCalculator {
       differenceShares: differenceShares,
       lines: splits,
       openLineIds: openLines,
+      allPriced: lines.every((l) => l.hasPrice),
     );
   }
 }
