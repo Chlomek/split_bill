@@ -1,7 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'env.dart';
 
-/// Initializes and exposes the Supabase client.
+/// Initializes the Supabase client.
 class SupabaseConfig {
   SupabaseConfig._();
 
@@ -17,14 +17,6 @@ class SupabaseConfig {
       } catch (_) {
         // Fallback for offline or local preview when credentials are not yet configured
       }
-    }
-  }
-
-  static SupabaseClient? get client {
-    try {
-      return Supabase.instance.client;
-    } catch (_) {
-      return null;
     }
   }
 }

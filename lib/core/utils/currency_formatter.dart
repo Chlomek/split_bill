@@ -4,20 +4,13 @@ import 'package:intl/intl.dart';
 class CurrencyFormatter {
   CurrencyFormatter._();
 
-  /// Formats an amount with currency symbol or code.
-  static String format(
-    double amount, {
-    String currency = 'CZK',
-    String locale = 'cs_CZ',
-  }) {
-    final format = NumberFormat.currency(
-      locale: locale,
-      name: currency,
-      symbol: currency == 'CZK' ? 'Kč' : null,
-      decimalDigits: 2,
-    );
-    return format.format(amount);
-  }
+  /// Formats an amount in crowns, always with hellers: "1 284,00 Kč".
+  static String format(double amount) => NumberFormat.currency(
+    locale: 'cs_CZ',
+    name: 'CZK',
+    symbol: 'Kč',
+    decimalDigits: 2,
+  ).format(amount);
 
   /// Short form used in the design: "1 284 Kč", or "84,60 Kč" when the
   /// amount has hellers. With [signed], positive amounts get "+" and

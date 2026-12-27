@@ -26,7 +26,6 @@ ReceiptScanResult parseReceiptPages(
     merchantName: _findMerchant(rows),
     rawText: rawText,
     scannerType: ReceiptScannerType.mlKit,
-    isAiProcessed: false,
   );
 }
 

@@ -6,8 +6,11 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/config/theme.dart';
 import '../../../core/routing/route_names.dart';
 import '../../../core/ui/backend_messages.dart';
+import '../../../core/ui/question_sheets.dart';
 import '../../../core/ui/receipt_widgets.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../groups/application/group_actions.dart';
+import '../../groups/application/group_detail.dart';
 import '../../groups/application/group_providers.dart';
 import '../../groups/presentation/group_visuals.dart';
 import '../../receipt_scan/presentation/assign_items_screen.dart';
@@ -365,46 +368,13 @@ class ExpenseDetailScreen extends ConsumerWidget {
     WidgetRef ref,
     Expense expense,
   ) async {
-    final confirmed = await showPaperSheet<bool>(
+    final confirmed = await askConfirm(
       context,
-      (context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SheetHeader(title: 'Smazat výdaj?', showClose: false),
-          const SizedBox(height: 8),
-          Text(
-            'Výdaj „${expense.title}“ se odebere a zůstatky se přepočítají.',
-            style: const TextStyle(
-              fontSize: 15,
-              height: 1.5,
-              color: AppColors.body,
-            ),
-          ),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              Expanded(
-                child: AppButton(
-                  label: 'Zrušit',
-                  kind: AppButtonKind.ghost,
-                  onPressed: () => Navigator.of(context).pop(false),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: AppButton(
-                  label: 'Smazat',
-                  kind: AppButtonKind.danger,
-                  onPressed: () => Navigator.of(context).pop(true),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+      title: 'Smazat výdaj?',
+      message: 'Výdaj „${expense.title}“ se odebere a zůstatky se přepočítají.',
+      confirmLabel: 'Smazat',
     );
-    if (confirmed != true || !context.mounted) return;
+    if (!confirmed || !context.mounted) return;
     final router = GoRouter.of(context);
     final ok = await runOnline(
       context,

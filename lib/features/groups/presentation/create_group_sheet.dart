@@ -10,7 +10,7 @@ import '../../../core/routing/route_names.dart';
 import '../../../core/services/deep_link_service.dart';
 import '../../../core/ui/backend_messages.dart';
 import '../../../core/ui/receipt_widgets.dart';
-import '../application/group_providers.dart';
+import '../application/group_actions.dart';
 import '../domain/group.dart';
 import 'group_visuals.dart';
 

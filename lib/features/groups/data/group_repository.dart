@@ -1,128 +1,70 @@
 import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+import '../../../core/backend/backend_api.dart';
+import '../../../core/backend/remote_write.dart';
+import '../../../core/backend/sync_service.dart';
 import '../../../core/storage/local_store.dart';
 import '../../auth/domain/user_profile.dart';
 import '../domain/group.dart';
 import '../domain/group_member.dart';
-import '../../../core/backend/backend_api.dart';
-import '../../../core/backend/sync_service.dart';
-import 'remote_group_repository.dart';
 
-/// Storage contract for groups and their members. The UI only talks to this
-/// interface, so the local implementation can later be replaced by Supabase.
-abstract class GroupRepository {
-  Future<List<Group>> getGroups();
+/// Groups and their members: reads from the local copy, writes through the
+/// server's functions.
+class GroupRepository {
+  final BackendApi _api;
+  final SyncService _sync;
+  final LocalStore _store;
+  final Uuid _uuid = const Uuid();
 
-  Future<Group?> getGroup(String groupId);
+  GroupRepository(this._api, this._sync, this._store);
+
+  Future<List<Group>> getGroups() async => List.unmodifiable(_store.groups);
+
+  Future<Group?> getGroup(String groupId) async =>
+      _store.groups.where((g) => g.id == groupId).firstOrNull;
+
+  Future<List<GroupMember>> getMembers(String groupId) async =>
+      _store.members.where((m) => m.groupId == groupId).toList();
 
   /// Creates a group and adds [creator] as its first member.
   Future<Group> createGroup({
     required String name,
     required UserProfile creator,
     GroupType type = GroupType.other,
-  });
-
-  Future<void> renameGroup(String groupId, String name);
-
-  /// Deletes the group with all its members, expenses and settlements.
-  Future<void> deleteGroup(String groupId);
-
-  Future<List<GroupMember>> getMembers(String groupId);
-
-  /// Adds a member who has no account yet (`is_virtual = true`).
-  Future<GroupMember> addVirtualMember({
-    required String groupId,
-    required String displayName,
-  });
-
-  /// Updates the display name of every membership owned by [userId].
-  Future<void> renameUserMembers(String userId, String displayName);
-}
-
-class LocalGroupRepository implements GroupRepository {
-  final LocalStore _store;
-  final Uuid _uuid = const Uuid();
-
-  LocalGroupRepository(this._store);
-
-  @override
-  Future<List<Group>> getGroups() async => List.unmodifiable(_store.groups);
-
-  @override
-  Future<Group?> getGroup(String groupId) async {
-    for (final group in _store.groups) {
-      if (group.id == groupId) return group;
-    }
-    return null;
-  }
-
-  @override
-  Future<Group> createGroup({
-    required String name,
-    required UserProfile creator,
-    GroupType type = GroupType.other,
   }) async {
-    final creatorMemberId = _uuid.v4();
+    final memberId = _uuid.v4();
     final group = Group(
       id: _uuid.v4(),
       name: name,
-      inviteCode: generateInviteCode(),
+      inviteCode: _generateInviteCode(),
       createdBy: creator.id,
       createdAt: DateTime.now(),
       type: type,
-      createdByMemberId: creatorMemberId,
+      createdByMemberId: memberId,
     );
-    _store.groups.add(group);
-    _store.members.add(
-      GroupMember(
-        id: creatorMemberId,
-        groupId: group.id,
-        userId: creator.id,
-        displayName: creator.name,
-      ),
+    await writeThenRefresh(
+      _sync,
+      () => _api.rpc('create_group', {
+        'p_group': group.toJson(),
+        'p_member': {'id': memberId, 'display_name': creator.name},
+      }),
     );
-    await _store.save();
     return group;
   }
 
-  @override
-  Future<void> renameGroup(String groupId, String name) async {
-    final index = _store.groups.indexWhere((g) => g.id == groupId);
-    if (index < 0) return;
-    final old = _store.groups[index];
-    _store.groups[index] = Group(
-      id: old.id,
-      name: name,
-      inviteCode: old.inviteCode,
-      createdBy: old.createdBy,
-      createdAt: old.createdAt,
-      type: old.type,
-      createdByMemberId: old.createdByMemberId,
-    );
-    await _store.save();
-  }
+  Future<void> renameGroup(String groupId, String name) => writeThenRefresh(
+    _sync,
+    () => _api.rpc('rename_group', {'p_group_id': groupId, 'p_name': name}),
+  );
 
-  @override
-  Future<void> deleteGroup(String groupId) async {
-    final expenseIds = _store.expenses
-        .where((e) => e.groupId == groupId)
-        .map((e) => e.id)
-        .toSet();
-    _store.expenseItems.removeWhere((i) => expenseIds.contains(i.expenseId));
-    _store.splits.removeWhere((s) => expenseIds.contains(s.expenseId));
-    _store.expenses.removeWhere((e) => e.groupId == groupId);
-    _store.settlements.removeWhere((s) => s.groupId == groupId);
-    _store.members.removeWhere((m) => m.groupId == groupId);
-    _store.groups.removeWhere((g) => g.id == groupId);
-    await _store.save();
-  }
+  /// Deletes the group with all its members, expenses and settlements.
+  Future<void> deleteGroup(String groupId) => writeThenRefresh(
+    _sync,
+    () => _api.rpc('delete_group', {'p_group_id': groupId}),
+  );
 
-  @override
-  Future<List<GroupMember>> getMembers(String groupId) async =>
-      _store.members.where((m) => m.groupId == groupId).toList();
-
-  @override
+  /// Adds a member who has no account yet (`is_virtual = true`).
   Future<GroupMember> addVirtualMember({
     required String groupId,
     required String displayName,
@@ -133,30 +75,16 @@ class LocalGroupRepository implements GroupRepository {
       displayName: displayName,
       isVirtual: true,
     );
-    _store.members.add(member);
-    await _store.save();
+    await writeThenRefresh(
+      _sync,
+      () => _api.rpc('add_virtual_member', {'p_member': member.toJson()}),
+    );
     return member;
-  }
-
-  @override
-  Future<void> renameUserMembers(String userId, String displayName) async {
-    for (var i = 0; i < _store.members.length; i++) {
-      final member = _store.members[i];
-      if (member.userId != userId) continue;
-      _store.members[i] = GroupMember(
-        id: member.id,
-        groupId: member.groupId,
-        userId: member.userId,
-        displayName: displayName,
-        isVirtual: member.isVirtual,
-      );
-    }
-    await _store.save();
   }
 }
 
 /// Short invite code without look-alike characters (0/O, 1/I).
-String generateInviteCode() {
+String _generateInviteCode() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   final random = Random.secure();
   return List.generate(
@@ -166,7 +94,7 @@ String generateInviteCode() {
 }
 
 final groupRepositoryProvider = Provider<GroupRepository>(
-  (ref) => RemoteGroupRepository(
+  (ref) => GroupRepository(
     ref.watch(backendApiProvider),
     ref.watch(syncServiceProvider),
     ref.watch(localStoreProvider),

@@ -18,7 +18,6 @@ class _FakeInvites implements InviteRepository {
   Future<InvitePreview> preview(String code) async {
     if (unknown) throw BackendRejected('SB404', 'invite code not found');
     return const InvitePreview(
-      groupId: 'g1',
       groupName: 'Nákupy',
       placeholders: [
         GroupMember(

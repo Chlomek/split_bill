@@ -9,31 +9,28 @@ import '../config/theme.dart';
 class Slip extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
-  final Color color;
   final bool darkShadow;
 
   const Slip({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.fromLTRB(16, 16, 16, 24),
-    this.color = AppColors.slip,
     this.darkShadow = false,
   });
 
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
-      painter: _SlipPainter(color: color, darkShadow: darkShadow),
+      painter: _SlipPainter(darkShadow: darkShadow),
       child: Padding(padding: padding, child: child),
     );
   }
 }
 
 class _SlipPainter extends CustomPainter {
-  final Color color;
   final bool darkShadow;
 
-  _SlipPainter({required this.color, required this.darkShadow});
+  _SlipPainter({required this.darkShadow});
 
   static const double _period = 12;
   static const double _radius = 4.75;
@@ -75,12 +72,11 @@ class _SlipPainter extends CustomPainter {
       darkShadow ? 10 : 6,
       false,
     );
-    canvas.drawPath(path, Paint()..color = color);
+    canvas.drawPath(path, Paint()..color = AppColors.slip);
   }
 
   @override
-  bool shouldRepaint(_SlipPainter old) =>
-      old.color != color || old.darkShadow != darkShadow;
+  bool shouldRepaint(_SlipPainter old) => old.darkShadow != darkShadow;
 }
 
 /// The dotted line between a label and its amount on a receipt row.
@@ -118,28 +114,24 @@ class _DotsPainter extends CustomPainter {
 
 /// A dashed rule separating sections of a slip.
 class DashedRule extends StatelessWidget {
-  final Color color;
-
-  const DashedRule({super.key, this.color = AppColors.dots});
+  const DashedRule({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      size: const Size(double.infinity, 2),
-      painter: _DashPainter(color),
+    return const CustomPaint(
+      size: Size(double.infinity, 2),
+      painter: _DashPainter(),
     );
   }
 }
 
 class _DashPainter extends CustomPainter {
-  final Color color;
-
-  const _DashPainter(this.color);
+  const _DashPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = color
+      ..color = AppColors.dots
       ..strokeWidth = 1.5;
     for (double x = 0; x < size.width; x += 7) {
       canvas.drawLine(
@@ -151,7 +143,7 @@ class _DashPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_DashPainter oldDelegate) => oldDelegate.color != color;
+  bool shouldRepaint(_DashPainter oldDelegate) => false;
 }
 
 /// One receipt line: label, dotted leader, amount.
@@ -314,14 +306,12 @@ class PillToggle extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
-  final bool dashedWhenOff;
 
   const PillToggle({
     super.key,
     required this.label,
     required this.selected,
     required this.onTap,
-    this.dashedWhenOff = false,
   });
 
   @override
@@ -330,9 +320,7 @@ class PillToggle extends StatelessWidget {
       button: true,
       selected: selected,
       child: Material(
-        color: selected
-            ? AppColors.ink
-            : (dashedWhenOff ? Colors.transparent : AppColors.slip),
+        color: selected ? AppColors.ink : AppColors.slip,
         shape: StadiumBorder(
           side: BorderSide(color: selected ? AppColors.ink : AppColors.outline),
         ),
@@ -349,7 +337,7 @@ class PillToggle extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     // A check, not only the fill, says it is picked.
-                    if (selected && !dashedWhenOff) ...[
+                    if (selected) ...[
                       const Icon(
                         LucideIcons.check,
                         size: 16,

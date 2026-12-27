@@ -92,7 +92,6 @@ void main() {
         expect(r.totalAmount, 84.60);
         expect(r.merchantName, 'Tesco');
         expect(r.scannerType, ReceiptScannerType.mlKit);
-        expect(r.isAiProcessed, false);
       });
     }
 

@@ -3,7 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/config/theme.dart';
 import 'core/routing/app_router.dart';
-import 'features/groups/application/group_providers.dart';
+import 'features/groups/application/group_actions.dart';
 
 /// Root application widget configuring routing, theme, and localization.
 ///

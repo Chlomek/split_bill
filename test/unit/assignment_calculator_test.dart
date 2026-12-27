@@ -4,7 +4,7 @@ import 'package:split_bill/core/utils/assignment_calculator.dart';
 const members = ['ty', 'pepa', 'kaja'];
 
 ReceiptLine line(String id, int qty, double total) =>
-    ReceiptLine(id: id, name: id, quantity: qty, lineTotal: total);
+    ReceiptLine(id: id, quantity: qty, lineTotal: total);
 
 int sum(Map<String, int> m) => m.values.fold(0, (s, v) => s + v);
 
@@ -127,7 +127,7 @@ void main() {
         },
         members: members,
       );
-      expect(partial.isComplete, isFalse);
+      expect(partial.openLineIds, ['b']);
       expect(partial.canSave, isTrue);
       expect(partial.openMinor, 5000);
 
@@ -156,11 +156,10 @@ void main() {
         members: members,
         receiptTotal: 440,
       );
-      expect(result.isComplete, isTrue);
+      expect(result.openLineIds, isEmpty);
       expect(result.shares, {'ty': 33000, 'pepa': 11000});
       expect(result.differenceMinor, 4000);
       expect(result.differenceShares, {'ty': 3000, 'pepa': 1000});
-      expect(result.sharesInCrowns, {'ty': 330.0, 'pepa': 110.0});
     });
 
     test('a whole-purchase discount lowers everyone proportionally', () {
@@ -199,7 +198,6 @@ void main() {
         },
         members: members,
       );
-      expect(result.isComplete, isFalse);
       expect(result.openLineIds, ['a', 'b', 'c']);
       expect(result.openMinor, 10000);
       expect(sum(result.shares) + result.openMinor, result.grandMinor);

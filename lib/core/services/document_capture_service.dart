@@ -8,17 +8,14 @@ import 'package:image_picker/image_picker.dart';
 /// (which on most phones also offers photos from the gallery), or the plain
 /// camera as a fallback, or the photo gallery.
 class DocumentCaptureService {
-  final ImagePicker _imagePicker;
-
-  DocumentCaptureService({ImagePicker? imagePicker})
-    : _imagePicker = imagePicker ?? ImagePicker();
+  final ImagePicker _imagePicker = ImagePicker();
 
   /// Launches the native document scanner (Google ML Kit on Android, VisionKit on iOS).
   /// Returns a list of captured and auto-cropped image files.
-  Future<List<File>> scanReceiptWithCamera({int maxPages = maxPhotos}) async {
+  Future<List<File>> scanReceiptWithCamera() async {
     try {
       final List<String>? pictures = await CunningDocumentScanner.getPictures(
-        noOfPages: maxPages,
+        noOfPages: maxPhotos,
         // Also lets the user pick photos taken earlier: a gallery shortcut
         // inside Android's scanner, a camera-or-gallery choice on iOS.
         scannerSource: ScannerSource.cameraAndGallery,

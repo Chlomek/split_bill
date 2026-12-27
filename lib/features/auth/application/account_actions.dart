@@ -5,6 +5,7 @@ import '../../../core/backend/sync_service.dart';
 import '../../../core/storage/local_store.dart';
 import '../../../core/sync/migration_service.dart';
 import '../../../core/sync/outbox.dart';
+import '../../groups/application/group_actions.dart';
 import '../../groups/application/group_providers.dart';
 import '../data/profile_repository.dart';
 

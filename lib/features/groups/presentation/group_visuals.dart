@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/config/theme.dart';
-import '../application/group_providers.dart';
+import '../application/group_detail.dart';
 import '../domain/group.dart';
 
 /// Icon, tint and label of each group type.

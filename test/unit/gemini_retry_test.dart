@@ -13,18 +13,11 @@ class _FakeOnDevice implements ReceiptScannerService {
   int calls = 0;
 
   @override
-  ReceiptScannerType get type => ReceiptScannerType.mlKit;
-
-  @override
-  String get displayName => 'fake';
-
-  @override
   Future<ReceiptScanResult> scanReceipt(List<File> photos) async {
     calls++;
     return const ReceiptScanResult(
       items: [],
       scannerType: ReceiptScannerType.mlKit,
-      isAiProcessed: false,
     );
   }
 }
@@ -175,5 +168,17 @@ void main() {
       base64Encode([2, 2, 2]),
     ]);
     expect(result.scannerType, ReceiptScannerType.aiVision);
+  });
+
+  test('reads on the phone when nobody is signed in', () async {
+    final onDevice = _FakeOnDevice();
+    final result = await GeminiReceiptScanner(
+      accessToken: () => null,
+      mlKitFallback: onDevice,
+      httpClient: MockClient((_) async => fail('must not call the server')),
+    ).scanReceipt([photo]);
+
+    expect(onDevice.calls, 1);
+    expect(result.fallbackReason, AiFallbackReason.noKey);
   });
 }

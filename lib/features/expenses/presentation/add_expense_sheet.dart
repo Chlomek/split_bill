@@ -6,6 +6,8 @@ import '../../../core/ui/receipt_widgets.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/split_calculator.dart';
 import '../../../core/utils/text_formatter.dart';
+import '../../groups/application/group_actions.dart';
+import '../../groups/application/group_detail.dart';
 import '../../groups/application/group_providers.dart';
 import '../../groups/presentation/group_visuals.dart';
 

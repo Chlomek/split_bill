@@ -5,6 +5,7 @@ import '../../../core/config/theme.dart';
 import '../../../core/routing/route_names.dart';
 import '../../../core/sync/migration_service.dart';
 import '../../../core/ui/backend_messages.dart';
+import '../../../core/ui/question_sheets.dart';
 import '../../../core/ui/receipt_widgets.dart';
 import '../../groups/application/group_providers.dart';
 
@@ -45,43 +46,16 @@ class _UploadLocalScreenState extends ConsumerState<UploadLocalScreen> {
   }
 
   Future<void> _askDiscard() async {
-    final confirmed = await showPaperSheet<bool>(
+    final confirmed = await askConfirm(
       context,
-      (context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SheetHeader(title: 'Zahodit skupiny?'),
-          const SizedBox(height: 8),
-          const Text(
-            'Skupiny, výdaje a vyrovnání z tohoto telefonu se smažou a '
-            'začneš s prázdným seznamem. Tuto akci nelze vrátit.',
-            style: TextStyle(fontSize: 15, height: 1.5, color: AppColors.body),
-          ),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              Expanded(
-                child: AppButton(
-                  label: 'Zrušit',
-                  kind: AppButtonKind.ghost,
-                  onPressed: () => Navigator.of(context).pop(false),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: AppButton(
-                  label: 'Zahodit',
-                  kind: AppButtonKind.danger,
-                  onPressed: () => Navigator.of(context).pop(true),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+      title: 'Zahodit skupiny?',
+      message:
+          'Skupiny, výdaje a vyrovnání z tohoto telefonu se smažou a '
+          'začneš s prázdným seznamem. Tuto akci nelze vrátit.',
+      confirmLabel: 'Zahodit',
+      showClose: true,
     );
-    if (confirmed == true) await _run((m) => m.discard());
+    if (confirmed) await _run((m) => m.discard());
   }
 
   @override

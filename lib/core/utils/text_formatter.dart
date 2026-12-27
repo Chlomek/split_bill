@@ -39,11 +39,4 @@ class TextFormatter {
     }
     return day;
   }
-
-  /// "1 člen", "3 členové", "5 členů".
-  static String memberCount(int count) {
-    if (count == 1) return '1 člen';
-    if (count >= 2 && count <= 4) return '$count členové';
-    return '$count členů';
-  }
 }

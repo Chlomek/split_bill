@@ -13,6 +13,8 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/text_formatter.dart';
 import '../../auth/presentation/onboarding_view.dart';
 import '../../auth/presentation/profile_sheet.dart';
+import '../application/group_actions.dart';
+import '../application/group_detail.dart';
 import '../application/group_providers.dart';
 import '../../app_update/presentation/update_banner.dart';
 import '../../auth/application/account_actions.dart';

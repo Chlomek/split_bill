@@ -1,3 +1,5 @@
+import '../../../core/utils/assignment_calculator.dart';
+
 /// One line of a scanned receipt that was saved with its expense, together
 /// with how it was split. Kept so the expense can be shown line by line and
 /// its split edited later.
@@ -33,6 +35,17 @@ class ExpenseItem {
     this.restToEveryone = false,
     this.pieces = const {},
   });
+
+  /// This line as the calculator needs it.
+  ReceiptLine get receiptLine =>
+      ReceiptLine(id: id, quantity: quantity, lineTotal: lineTotal);
+
+  /// How this line was split.
+  LineAssignment get assignment => LineAssignment(
+    everyone: everyone,
+    restToEveryone: restToEveryone,
+    pieces: pieces,
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,

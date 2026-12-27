@@ -7,6 +7,7 @@ import 'package:split_bill/core/storage/local_store.dart';
 import 'package:split_bill/core/sync/outbox.dart';
 import 'package:split_bill/features/auth/application/account_actions.dart';
 import 'package:split_bill/features/auth/data/profile_repository.dart';
+import 'package:split_bill/features/groups/application/group_actions.dart';
 import 'package:split_bill/features/groups/application/group_providers.dart';
 
 import '../fakes/in_memory_backend.dart';

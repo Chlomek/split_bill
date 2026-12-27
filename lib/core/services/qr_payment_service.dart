@@ -1,6 +1,4 @@
-/// Service for generating banking QR payment strings:
-/// 1. SPAYD (Short Payment Descriptor - Czech QR Platba)
-/// 2. EPC QR (European Payments Council / SEPA QR)
+/// Service for generating Czech QR payment strings (SPAYD, "QR Platba").
 class QrPaymentService {
   /// The message that goes with the QR image when the person who is owed
   /// money shares it: it works as a reminder and as the payment details.
@@ -28,7 +26,6 @@ class QrPaymentService {
     required double amount,
     String currency = 'CZK',
     String? message,
-    String? variableSymbol,
   }) {
     final cleanIban = iban.replaceAll(' ', '').toUpperCase();
     final buffer = StringBuffer('SPD*1.0*');
@@ -45,38 +42,6 @@ class QrPaymentService {
       );
     }
 
-    if (variableSymbol != null && variableSymbol.isNotEmpty) {
-      final cleanVs = variableSymbol.replaceAll(RegExp(r'\D'), '');
-      if (cleanVs.isNotEmpty) {
-        buffer.write('X-VS:$cleanVs*');
-      }
-    }
-
     return buffer.toString();
-  }
-
-  /// Generates a SEPA EPC QR code payload (002 standard).
-  static String generateEpcQr({
-    required String iban,
-    required String recipientName,
-    required double amount,
-    String? bic,
-    String? remittanceInfo,
-  }) {
-    final cleanIban = iban.replaceAll(' ', '').toUpperCase();
-    final lines = [
-      'BCD',
-      '002',
-      '1',
-      'SCT',
-      bic ?? '',
-      recipientName,
-      cleanIban,
-      'EUR${amount.toStringAsFixed(2)}',
-      '',
-      '',
-      remittanceInfo ?? 'Rozdělto',
-    ];
-    return lines.join('\n');
   }
 }

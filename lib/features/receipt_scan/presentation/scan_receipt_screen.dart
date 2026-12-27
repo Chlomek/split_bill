@@ -180,7 +180,6 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen>
         totalAmount: 430.0,
         currency: 'CZK',
         scannerType: ReceiptScannerType.aiVision,
-        isAiProcessed: true,
         items: [
           ScannedReceiptItem(name: 'Pizza Margherita', price: 190.0),
           ScannedReceiptItem(

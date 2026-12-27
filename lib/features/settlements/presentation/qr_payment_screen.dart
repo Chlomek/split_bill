@@ -14,6 +14,8 @@ import '../../../core/ui/receipt_widgets.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/iban_validator.dart';
 import '../../auth/presentation/iban_setup_sheet.dart';
+import '../../groups/application/group_actions.dart';
+import '../../groups/application/group_detail.dart';
 import '../../groups/application/group_providers.dart';
 import '../domain/settlement.dart';
 import '../domain/settlement_debt.dart';

@@ -38,7 +38,8 @@ Split Bill is a Flutter app with a Czech UI. Friends shop together, and one pers
 - **Key code:**
   - `lib/core/backend/`: `supabase_backend_api.dart` (`guard` turns errors into BackendOffline / BackendConflict / BackendRejected) and `sync_service.dart`.
   - `lib/core/sync/migration_service.dart`: uploads groups from old phone-only builds the first time the app starts.
-  - `lib/features/groups/application/group_providers.dart`: `GroupDetail` and `GroupActions`.
+  - `lib/features/groups/application/`: `group_detail.dart` (what a group screen shows), `group_actions.dart` (every change to a group), `group_providers.dart`, `outbox_overlay.dart` (adds what is still waiting to be sent).
+  - `lib/features/*/data/*_repository.dart`: read from `LocalStore`, write through the RPCs.
 - **Joining a group:** with an invite code or a link. The person joining can take over a placeholder member ("Jsem Pepa").
 - **"Odpojit od telefonu"** puts a member back to having no phone, so they can join again from a new phone.
   - Only the group's creator can do it.
@@ -107,7 +108,7 @@ flutter run
 ```
 
 - `app.env` is not in git; copy it from the original PC. It needs `SUPABASE_URL` and `SUPABASE_ANON_KEY`. It must **not** contain `GEMINI_API_KEY`.
-- Tests: `flutter test` (161 tests, all passing).
+- Tests: `flutter test` (255 tests, all passing).
   - Widget tests use `tester.runAsync` loops instead of `pumpAndSettle`; see `test/widget/group_detail_reload_test.dart` for the pattern.
   - `test/fakes/in_memory_backend.dart` mimics the server functions. Keep its rules in step with the SQL.
 - `flutter analyze` shows only info notices about the deprecated `package:flutter/material.dart` import. Errors or warnings would be new.
