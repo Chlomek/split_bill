@@ -1,5 +1,4 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/config/theme.dart';
 import 'core/routing/app_router.dart';
@@ -51,11 +50,7 @@ class _SplitBillAppState extends ConsumerState<SplitBillApp>
       // the lists just stop instead. Pull-to-refresh still works.
       scrollBehavior: const _NoStretchScrollBehavior(),
       routerConfig: appRouter,
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       supportedLocales: const [Locale('cs', 'CZ'), Locale('en', 'US')],
     );
   }

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Colour tokens of the "pub receipt" design: paper ground, white receipt
 /// slips, ink text, emerald for actions and money coming in.
@@ -142,6 +142,7 @@ class AppTheme {
       dialogTheme: const DialogThemeData(
         backgroundColor: AppColors.paper,
         surfaceTintColor: Colors.transparent,
+        barrierColor: Colors.black54,
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: AppColors.ink,

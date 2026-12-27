@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/config/theme.dart';
@@ -115,7 +115,7 @@ class _ProfileSheetState extends ConsumerState<_ProfileSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final iban = ref.watch(ibanProvider).valueOrNull;
+    final iban = ref.watch(ibanProvider).value;
     final hasIban = iban != null && iban.isNotEmpty;
 
     return Column(

@@ -14,14 +14,14 @@ class DocumentCaptureService {
   /// Returns a list of captured and auto-cropped image files.
   Future<List<File>> scanReceiptWithCamera() async {
     try {
-      final List<String>? pictures = await CunningDocumentScanner.getPictures(
+      final scan = await CunningDocumentScanner.scanDocuments(
         noOfPages: maxPhotos,
         // Also lets the user pick photos taken earlier: a gallery shortcut
         // inside Android's scanner, a camera-or-gallery choice on iOS.
         scannerSource: ScannerSource.cameraAndGallery,
       );
-      if (pictures == null || pictures.isEmpty) return [];
-      return pictures.map((path) => File(path)).toList();
+      if (scan == null) return [];
+      return scan.images.map((path) => File(path)).toList();
     } catch (_) {
       // Fallback to standard camera if document scanner fails or is unavailable
       final XFile? photo = await _imagePicker.pickImage(

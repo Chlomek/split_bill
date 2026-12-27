@@ -111,7 +111,7 @@ flutter run
 - Tests: `flutter test` (255 tests, all passing).
   - Widget tests use `tester.runAsync` loops instead of `pumpAndSettle`; see `test/widget/group_detail_reload_test.dart` for the pattern.
   - `test/fakes/in_memory_backend.dart` mimics the server functions. Keep its rules in step with the SQL.
-- `flutter analyze` shows only info notices about the deprecated `package:flutter/material.dart` import. Errors or warnings would be new.
+- `flutter analyze` shows no issues. Import `package:material_ui/material_ui.dart`, not `package:flutter/material.dart`: that one is deprecated, and go_router no longer recognises its `MaterialApp`.
 - Checking the real backend: `dart run tool/backend_smoke_test.dart`. It runs 13 checks against the hosted project as several anonymous users and deletes its test group afterwards.
 
 ## Open items

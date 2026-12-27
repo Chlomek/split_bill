@@ -52,7 +52,7 @@ void main() {
   late File photo;
 
   setUpAll(() {
-    dotenv.testLoad(fileInput: '');
+    dotenv.loadFromString(isOptional: true);
     photo = File('${Directory.systemTemp.createTempSync().path}/r.jpg')
       ..writeAsBytesSync([1, 2, 3]);
   });

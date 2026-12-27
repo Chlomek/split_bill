@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/config/theme.dart';
@@ -178,7 +178,7 @@ class _AddExpenseSheetState extends ConsumerState<_AddExpenseSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final d = ref.watch(groupDetailProvider(widget.groupId)).valueOrNull;
+    final d = ref.watch(groupDetailProvider(widget.groupId)).value;
     if (d == null || d.members.isEmpty) {
       return const SizedBox(
         height: 200,

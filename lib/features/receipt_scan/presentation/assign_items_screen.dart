@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -663,7 +663,7 @@ class _AssignItemsScreenState extends ConsumerState<AssignItemsScreen> {
   @override
   Widget build(BuildContext context) {
     final detailAsync = ref.watch(groupDetailProvider(widget.groupId));
-    final d = detailAsync.valueOrNull;
+    final d = detailAsync.value;
     if (d == null || d.members.isEmpty) {
       return Scaffold(
         appBar: AppBar(title: const Text('Přiřazení položek')),

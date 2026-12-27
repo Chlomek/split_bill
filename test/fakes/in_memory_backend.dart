@@ -154,8 +154,9 @@ class InMemoryBackend extends FakeBackendApi {
       (m) => m['group_id'] == group['id'] && m['user_id'] == userId,
     )['id'];
     final creator = group['created_by_member_id'];
-    if (me != creator || memberId == creator)
+    if (me != creator || memberId == creator) {
       throw BackendRejected('SB403', 'only the creator');
+    }
     if (target['user_id'] == null) return;
     target
       ..['user_id'] = null
