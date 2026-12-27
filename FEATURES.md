@@ -80,9 +80,7 @@ Aplikace má abstraktní rozhraní umožňující kdykoliv vyměnit nebo kombino
    - Zpracování přímo v zařízení bez nutnosti internetu a bez nákladů na API.
    - Skládá řádky podle polohy na fotce: názvy a ceny ve sloupcích, množství, slevy, celkovou částku i překrývající se fotky dlouhé účtenky.
    - Slouží jako automatický fallback, pokud není zadán API klíč nebo je zařízení offline.
-3. **Správce limitů (`TierAwareReceiptScanner`)**:
-   - Řídí kvótu bezplatných AI skenů pro neplatící uživatele a neomezené skenování pro předplatitele.
-4. **Ochrana soukromí a úspora nákladů**:
+3. **Ochrana soukromí a úspora nákladů**:
    - Fotografie účtenek jsou zpracovány **pouze dočasně v paměti / mezipaměti**.
    - Neukládají se trvale na server ani do cloudu, což šetří náklady na cloudové úložiště a chrání soukromí.
 
@@ -127,7 +125,6 @@ Pro výdaje, kde papírová účtenka neexistuje (např. společné taxi, nákup
 - Generování standardního českého bankovního řetězce:
   `SPD*1.0*ACC:CZ6508000000192000145399*AM:200.00*CC:CZK*MSG:Split bill*`
 - Plně kompatibilní se všemi českými bankami (Česká spořitelna, ČSOB, Air Bank, KB, Komerční banka, Raiffeisenbank, Fio, mBank atd.).
-- Podpora pro evropský formát SEPA EPC QR.
 
 ### Bezpečnost IBANu (Zero-Knowledge přístup)
 - **IBAN je uložen pouze lokálně v šifrovaném úložišti zařízení** (Android Keystore / iOS Keychain).
@@ -149,7 +146,7 @@ Pro výdaje, kde papírová účtenka neexistuje (např. společné taxi, nákup
 
 ## 💎 8. Monetizace a Freemium model
 
-Integrace přes **RevenueCat** (`purchases_flutter`):
+Plánováno, v aplikaci zatím není. Integrace přes **RevenueCat** (`purchases_flutter`):
 - **Model předplatného**: Měsíční a roční automaticky obnovované předplatné.
 - **Bezplatná verze (Free)**:
   - Maximálně 2 aktivní skupiny.

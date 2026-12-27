@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -13,6 +13,8 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/text_formatter.dart';
 import '../../auth/presentation/onboarding_view.dart';
 import '../../auth/presentation/profile_sheet.dart';
+import '../application/group_actions.dart';
+import '../application/group_detail.dart';
 import '../application/group_providers.dart';
 import '../../app_update/presentation/update_banner.dart';
 import '../../auth/application/account_actions.dart';
@@ -114,7 +116,7 @@ class _GroupsView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final groupsAsync = ref.watch(groupListProvider);
-    final profile = ref.watch(profileProvider).valueOrNull;
+    final profile = ref.watch(profileProvider).value;
     final offline = ref.watch(syncStatusProvider) == SyncStatus.offline;
 
     return Scaffold(

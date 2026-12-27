@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -18,7 +18,6 @@ class _FakeInvites implements InviteRepository {
   Future<InvitePreview> preview(String code) async {
     if (unknown) throw BackendRejected('SB404', 'invite code not found');
     return const InvitePreview(
-      groupId: 'g1',
       groupName: 'Nákupy',
       placeholders: [
         GroupMember(

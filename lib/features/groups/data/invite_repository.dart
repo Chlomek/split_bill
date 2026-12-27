@@ -7,17 +7,12 @@ import '../domain/group_member.dart';
 
 /// What an invite code leads to, shown before joining.
 class InvitePreview {
-  final String groupId;
   final String groupName;
 
   /// Members without the app, one of whom may be the person joining.
   final List<GroupMember> placeholders;
 
-  const InvitePreview({
-    required this.groupId,
-    required this.groupName,
-    required this.placeholders,
-  });
+  const InvitePreview({required this.groupName, required this.placeholders});
 }
 
 /// Joining groups by invite code, and handing a membership back so it can
@@ -39,7 +34,6 @@ class InviteRepository {
     );
     final groupId = data['group_id'] as String;
     return InvitePreview(
-      groupId: groupId,
       groupName: data['group_name'] as String? ?? '',
       placeholders: [
         for (final p in data['placeholders'] as List? ?? const [])

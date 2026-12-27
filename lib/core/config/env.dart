@@ -25,10 +25,4 @@ class Env {
       dotenv.env['GOOGLE_WEB_CLIENT_ID'] ?? '';
 
   static String get appDomain => dotenv.env['APP_DOMAIN'] ?? 'splitbill.app';
-
-  static String get revenueCatAppleApiKey =>
-      dotenv.env['REVENUECAT_APPLE_API_KEY'] ?? '';
-
-  static String get revenueCatGoogleApiKey =>
-      dotenv.env['REVENUECAT_GOOGLE_API_KEY'] ?? '';
 }

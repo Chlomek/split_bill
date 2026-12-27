@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/storage/local_store.dart';
@@ -21,7 +21,7 @@ class _UpdateBannerState extends ConsumerState<UpdateBanner> {
 
   @override
   Widget build(BuildContext context) {
-    final release = ref.watch(availableUpdateProvider).valueOrNull;
+    final release = ref.watch(availableUpdateProvider).value;
     if (release == null || _hidden) return const SizedBox.shrink();
     final prefs = ref.read(sharedPreferencesProvider);
     if (prefs.getString(UpdateBanner.dismissedKey) == release.version) {

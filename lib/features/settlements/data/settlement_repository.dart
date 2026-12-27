@@ -1,43 +1,30 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/backend/backend_api.dart';
+import '../../../core/backend/remote_write.dart';
+import '../../../core/backend/sync_service.dart';
 import '../../../core/storage/local_store.dart';
 import '../domain/settlement.dart';
-import '../../../core/backend/backend_api.dart';
-import '../../../core/backend/sync_service.dart';
-import 'remote_settlement_repository.dart';
 
-/// Storage contract for recorded payments between group members.
-abstract class SettlementRepository {
-  Future<List<Settlement>> getSettlements(String groupId);
-
-  Future<void> addSettlement(Settlement settlement);
-
-  Future<void> deleteSettlement(String settlementId);
-}
-
-class LocalSettlementRepository implements SettlementRepository {
+/// Recorded payments between group members: reads from the local copy,
+/// deletes through the server. New ones go through the outbox.
+class SettlementRepository {
+  final BackendApi _api;
+  final SyncService _sync;
   final LocalStore _store;
 
-  LocalSettlementRepository(this._store);
+  SettlementRepository(this._api, this._sync, this._store);
 
-  @override
   Future<List<Settlement>> getSettlements(String groupId) async =>
       _store.settlements.where((s) => s.groupId == groupId).toList();
 
-  @override
-  Future<void> addSettlement(Settlement settlement) async {
-    _store.settlements.add(settlement);
-    await _store.save();
-  }
-
-  @override
-  Future<void> deleteSettlement(String settlementId) async {
-    _store.settlements.removeWhere((s) => s.id == settlementId);
-    await _store.save();
-  }
+  Future<void> deleteSettlement(String settlementId) => writeThenRefresh(
+    _sync,
+    () => _api.rpc('delete_settlement', {'p_settlement_id': settlementId}),
+  );
 }
 
 final settlementRepositoryProvider = Provider<SettlementRepository>(
-  (ref) => RemoteSettlementRepository(
+  (ref) => SettlementRepository(
     ref.watch(backendApiProvider),
     ref.watch(syncServiceProvider),
     ref.watch(localStoreProvider),

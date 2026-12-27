@@ -11,8 +11,8 @@ import '../../features/groups/domain/group_member.dart';
 import '../../features/settlements/domain/settlement.dart';
 
 /// On-device persistence for all app data: one versioned JSON document
-/// stored in shared preferences. The local repositories read and mutate the
-/// in-memory lists and call [save] afterwards.
+/// stored in shared preferences. The repositories read the in-memory lists;
+/// whoever changes them calls [save] afterwards.
 class LocalStore {
   static const String storageKey = 'split_bill_data';
   static const int schemaVersion = 1;
@@ -49,23 +49,27 @@ class LocalStore {
       return;
     }
 
-    List<T> read<T>(String key, T Function(Map<String, dynamic>) fromJson) {
-      final list = doc[key] as List<dynamic>? ?? const [];
-      return list.map((e) => fromJson(e as Map<String, dynamic>)).toList();
-    }
-
     final synced = doc['last_synced_at'] as String?;
     lastSyncedAt = synced != null ? DateTime.tryParse(synced) : null;
     final profileJson = doc['profile'] as Map<String, dynamic>?;
     profile = profileJson != null ? UserProfile.fromJson(profileJson) : null;
-    groups.addAll(read('groups', Group.fromJson));
-    members.addAll(read('members', GroupMember.fromJson));
-    expenses.addAll(read('expenses', Expense.fromJson));
-    splits.addAll(read('splits', ExpenseSplit.fromJson));
-    expenseItems.addAll(read('expense_items', ExpenseItem.fromJson));
-    settlements.addAll(read('settlements', Settlement.fromJson));
-    events.addAll(read('events', GroupEvent.fromJson));
+    groups.addAll(_list(doc, 'groups', Group.fromJson));
+    members.addAll(_list(doc, 'members', GroupMember.fromJson));
+    expenses.addAll(_list(doc, 'expenses', Expense.fromJson));
+    splits.addAll(_list(doc, 'splits', ExpenseSplit.fromJson));
+    expenseItems.addAll(_list(doc, 'expense_items', ExpenseItem.fromJson));
+    settlements.addAll(_list(doc, 'settlements', Settlement.fromJson));
+    events.addAll(_list(doc, 'events', GroupEvent.fromJson));
   }
+
+  static List<T> _list<T>(
+    Map<String, dynamic> doc,
+    String key,
+    T Function(Map<String, dynamic>) fromJson,
+  ) => [
+    for (final e in doc[key] as List<dynamic>? ?? const [])
+      fromJson(e as Map<String, dynamic>),
+  ];
 
   /// Forgets everything about the previous account: groups, the profile and
   /// the sync time. Call [save] afterwards.
@@ -86,32 +90,28 @@ class LocalStore {
   void replaceAll(Map<String, dynamic> snapshot) {
     // Round-trip through JSON so nested maps get the types fromJson expects.
     final doc = jsonDecode(jsonEncode(snapshot)) as Map<String, dynamic>;
-    List<T> read<T>(String key, T Function(Map<String, dynamic>) fromJson) {
-      final list = doc[key] as List<dynamic>? ?? const [];
-      return list.map((e) => fromJson(e as Map<String, dynamic>)).toList();
-    }
 
     groups
       ..clear()
-      ..addAll(read('groups', Group.fromJson));
+      ..addAll(_list(doc, 'groups', Group.fromJson));
     members
       ..clear()
-      ..addAll(read('members', GroupMember.fromJson));
+      ..addAll(_list(doc, 'members', GroupMember.fromJson));
     expenses
       ..clear()
-      ..addAll(read('expenses', Expense.fromJson));
+      ..addAll(_list(doc, 'expenses', Expense.fromJson));
     splits
       ..clear()
-      ..addAll(read('expense_splits', ExpenseSplit.fromJson));
+      ..addAll(_list(doc, 'expense_splits', ExpenseSplit.fromJson));
     expenseItems
       ..clear()
-      ..addAll(read('expense_items', ExpenseItem.fromJson));
+      ..addAll(_list(doc, 'expense_items', ExpenseItem.fromJson));
     settlements
       ..clear()
-      ..addAll(read('settlements', Settlement.fromJson));
+      ..addAll(_list(doc, 'settlements', Settlement.fromJson));
     events
       ..clear()
-      ..addAll(read('events', GroupEvent.fromJson));
+      ..addAll(_list(doc, 'events', GroupEvent.fromJson));
   }
 
   Future<void> save() async {

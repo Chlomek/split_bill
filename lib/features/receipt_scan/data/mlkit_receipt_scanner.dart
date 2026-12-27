@@ -12,12 +12,6 @@ import 'receipt_text_parser.dart';
 /// ML Kit only finds the words; [parseReceiptPages] makes a receipt of them.
 class MlKitReceiptScanner implements ReceiptScannerService {
   @override
-  ReceiptScannerType get type => ReceiptScannerType.mlKit;
-
-  @override
-  String get displayName => 'On-Device ML Kit';
-
-  @override
   Future<ReceiptScanResult> scanReceipt(List<File> photos) async {
     final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
     try {

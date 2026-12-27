@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -14,6 +14,8 @@ import '../../../core/ui/receipt_widgets.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/iban_validator.dart';
 import '../../auth/presentation/iban_setup_sheet.dart';
+import '../../groups/application/group_actions.dart';
+import '../../groups/application/group_detail.dart';
 import '../../groups/application/group_providers.dart';
 import '../domain/settlement.dart';
 import '../domain/settlement_debt.dart';
@@ -99,8 +101,8 @@ class _QrPaymentScreenState extends ConsumerState<QrPaymentScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final detail = ref.watch(groupDetailProvider(widget.groupId)).valueOrNull;
-    final iban = ref.watch(ibanProvider).valueOrNull;
+    final detail = ref.watch(groupDetailProvider(widget.groupId)).value;
+    final iban = ref.watch(ibanProvider).value;
 
     if (detail != null && _queue == null) {
       final queue = detail.owedToMe;

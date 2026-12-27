@@ -4,7 +4,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:split_bill/core/utils/split_calculator.dart';
+import 'package:split_bill/core/utils/assignment_calculator.dart';
 import 'package:split_bill/features/receipt_scan/data/gemini_receipt_scanner.dart';
 import 'package:split_bill/features/receipt_scan/domain/receipt_scan_result.dart';
 
@@ -31,7 +31,7 @@ void main() {
   late File photo;
 
   setUpAll(() {
-    dotenv.testLoad(fileInput: '');
+    dotenv.loadFromString(isOptional: true);
     photo = File('${Directory.systemTemp.createTempSync().path}/receipt.jpg')
       ..writeAsBytesSync([1, 2, 3]);
   });
@@ -95,14 +95,24 @@ void main() {
 
       // Items after their own discounts: 16.90 + 29.80 + 11.70 + 44.50 = 102.90.
       // The remaining 10.29 coupon is spread proportionally by the calculator.
-      final shares = SplitCalculator.splitItems(
-        items: [
+      final split = AssignmentCalculator.calculate(
+        lines: [
           for (final item in result.items)
-            item.copyWith(assignedMemberIds: ['a']),
+            ReceiptLine(
+              id: item.id,
+              quantity: item.quantity,
+              lineTotal: item.price * item.quantity,
+            ),
         ],
-        scannedTotal: result.totalAmount,
+        assignments: {
+          for (final item in result.items)
+            item.id: LineAssignment(pieces: {'a': item.quantity}),
+        },
+        members: const ['a'],
+        receiptTotal: result.totalAmount,
       );
-      expect(shares, {'a': 92.61});
+      expect(split.differenceMinor, -1029);
+      expect(split.shares, {'a': 9261});
     },
   );
 }

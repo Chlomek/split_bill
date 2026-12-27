@@ -56,7 +56,6 @@ class LineAssignment {
 /// A receipt line as the calculator needs it.
 class ReceiptLine {
   final String id;
-  final String name;
   final int quantity;
 
   /// Amount for the whole line (all pieces).
@@ -64,7 +63,6 @@ class ReceiptLine {
 
   const ReceiptLine({
     required this.id,
-    required this.name,
     required this.quantity,
     required this.lineTotal,
   });
@@ -139,18 +137,10 @@ class AssignmentResult {
   /// Positive for a tip or service charge, negative for a discount.
   int get differenceMinor => grandMinor - itemsMinor;
 
-  bool get isComplete => openLineIds.isEmpty && lines.isNotEmpty;
-
   /// The receipt can be saved: it has lines and all of them are priced.
   /// Unassigned amounts don't block it; the payer carries them until
   /// someone claims them.
   bool get canSave => lines.isNotEmpty && allPriced;
-
-  /// Shares in crowns, for storing the expense.
-  Map<String, double> get sharesInCrowns => {
-    for (final entry in shares.entries)
-      if (entry.value > 0) entry.key: SplitCalculator.fromMinor(entry.value),
-  };
 }
 
 class AssignmentCalculator {

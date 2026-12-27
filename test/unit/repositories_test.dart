@@ -4,12 +4,12 @@ import 'package:split_bill/core/backend/backend_api.dart';
 import 'package:split_bill/core/backend/sync_service.dart';
 import 'package:split_bill/core/storage/local_store.dart';
 import 'package:split_bill/features/auth/domain/user_profile.dart';
-import 'package:split_bill/features/expenses/data/remote_expense_repository.dart';
+import 'package:split_bill/features/expenses/data/expense_repository.dart';
 import 'package:split_bill/features/expenses/domain/expense.dart';
 import 'package:split_bill/features/expenses/domain/expense_item.dart';
 import 'package:split_bill/features/expenses/domain/expense_split.dart';
+import 'package:split_bill/features/groups/data/group_repository.dart';
 import 'package:split_bill/features/groups/data/invite_repository.dart';
-import 'package:split_bill/features/groups/data/remote_group_repository.dart';
 
 import '../fakes/fake_backend_api.dart';
 
@@ -70,7 +70,7 @@ void main() {
   test(
     'saveExpense sends one save_expense call with items and splits',
     () async {
-      await RemoteExpenseRepository(
+      await ExpenseRepository(
         api,
         sync,
         store,
@@ -86,7 +86,7 @@ void main() {
 
   test('editing passes the expected version', () async {
     final seen = DateTime.utc(2026, 12, 2, 10, 0, 0, 123);
-    await RemoteExpenseRepository(
+    await ExpenseRepository(
       api,
       sync,
       store,
@@ -104,7 +104,7 @@ void main() {
       api.fail('save_expense', BackendConflict());
 
       await expectLater(
-        RemoteExpenseRepository(
+        ExpenseRepository(
           api,
           sync,
           store,
@@ -120,7 +120,7 @@ void main() {
     () async {
       api.fail('get_my_data', BackendOffline());
 
-      await RemoteExpenseRepository(
+      await ExpenseRepository(
         api,
         sync,
         store,
@@ -137,7 +137,7 @@ void main() {
       name: 'Kája',
       createdAt: DateTime(2026),
     );
-    final group = await RemoteGroupRepository(
+    final group = await GroupRepository(
       api,
       sync,
       store,

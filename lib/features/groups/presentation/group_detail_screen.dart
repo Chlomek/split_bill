@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -7,6 +7,7 @@ import '../../../core/config/theme.dart';
 import '../../../core/routing/route_names.dart';
 import '../../../core/services/export_service.dart';
 import '../../../core/ui/backend_messages.dart';
+import '../../../core/ui/question_sheets.dart';
 import '../../../core/ui/receipt_widgets.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/text_formatter.dart';
@@ -15,6 +16,8 @@ import '../../expenses/presentation/add_expense_sheet.dart';
 import '../../receipt_scan/presentation/assign_items_screen.dart';
 import '../../settlements/domain/settlement.dart';
 import '../../settlements/domain/settlement_debt.dart';
+import '../application/group_actions.dart';
+import '../application/group_detail.dart';
 import '../application/group_providers.dart';
 import '../data/invite_repository.dart';
 import '../domain/group_event.dart';
@@ -693,7 +696,7 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
   /// For a friend with a new or reset phone: the member becomes one without
   /// the app again, so they can take it over with the invite code.
   Future<void> _unlink(BuildContext context, GroupMember member) async {
-    final confirmed = await _confirm(
+    final confirmed = await askConfirm(
       context,
       title: 'Odpojit od telefonu?',
       message:
@@ -714,7 +717,7 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
   }
 
   Future<void> _addMember(BuildContext context) async {
-    final name = await _promptText(
+    final name = await askText(
       context,
       title: 'Přidat člena bez aplikace',
       hint: 'Jméno, třeba Honza',
@@ -993,7 +996,7 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
     BuildContext context,
     Settlement settlement,
   ) async {
-    final confirmed = await _confirm(
+    final confirmed = await askConfirm(
       context,
       title: 'Smazat vyrovnání?',
       message:
@@ -1103,7 +1106,7 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
   Future<void> _onMenu(BuildContext context, _GroupMenuAction action) async {
     switch (action) {
       case _GroupMenuAction.rename:
-        final name = await _promptText(
+        final name = await askText(
           context,
           title: 'Přejmenovat skupinu',
           hint: 'Název skupiny',
@@ -1117,7 +1120,7 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
           );
         }
       case _GroupMenuAction.delete:
-        final confirmed = await _confirm(
+        final confirmed = await askConfirm(
           context,
           title: 'Smazat skupinu?',
           message:
@@ -1132,91 +1135,6 @@ class _GroupDetailViewState extends ConsumerState<_GroupDetailView> {
         );
         if (ok && context.mounted) context.go(RouteNames.home);
     }
-  }
-
-  Future<String?> _promptText(
-    BuildContext context, {
-    required String title,
-    required String hint,
-    required String confirmLabel,
-    String? initialValue,
-  }) {
-    final controller = TextEditingController(text: initialValue);
-    return showPaperSheet<String>(
-      context,
-      (context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SheetHeader(title: title),
-          const SizedBox(height: 8),
-          TextField(
-            controller: controller,
-            autofocus: true,
-            textCapitalization: TextCapitalization.sentences,
-            onSubmitted: (v) =>
-                Navigator.of(context).pop(v.trim().isEmpty ? null : v.trim()),
-            decoration: InputDecoration(hintText: hint),
-          ),
-          const SizedBox(height: 16),
-          AppButton(
-            label: confirmLabel,
-            onPressed: () {
-              final v = controller.text.trim();
-              Navigator.of(context).pop(v.isEmpty ? null : v);
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<bool> _confirm(
-    BuildContext context, {
-    required String title,
-    required String message,
-    required String confirmLabel,
-  }) async {
-    final result = await showPaperSheet<bool>(
-      context,
-      (context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SheetHeader(title: title, showClose: false),
-          const SizedBox(height: 8),
-          Text(
-            message,
-            style: const TextStyle(
-              fontSize: 15,
-              height: 1.5,
-              color: AppColors.body,
-            ),
-          ),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              Expanded(
-                child: AppButton(
-                  label: 'Zrušit',
-                  kind: AppButtonKind.ghost,
-                  onPressed: () => Navigator.of(context).pop(false),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: AppButton(
-                  label: confirmLabel,
-                  kind: AppButtonKind.danger,
-                  onPressed: () => Navigator.of(context).pop(true),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-    return result ?? false;
   }
 }
 

@@ -13,7 +13,7 @@ class ExportService {
     required String groupName,
     required List<List<dynamic>> rows,
   }) async {
-    final csvString = const ListToCsvConverter().convert(rows);
+    final csvString = const CsvEncoder().convert(rows);
 
     final directory = await getTemporaryDirectory();
     final sanitizedName = groupName.replaceAll(RegExp(r'[^\w\s-]'), '').trim();

@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/config/theme.dart';
 import '../../../core/ui/backend_messages.dart';
 import '../../../core/ui/receipt_widgets.dart';
 import '../../../core/utils/iban_validator.dart';
+import '../../groups/application/group_actions.dart';
 import '../../groups/application/group_providers.dart';
 import '../../app_update/application/app_update.dart';
 import '../application/account_actions.dart';
@@ -114,7 +115,7 @@ class _ProfileSheetState extends ConsumerState<_ProfileSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final iban = ref.watch(ibanProvider).valueOrNull;
+    final iban = ref.watch(ibanProvider).value;
     final hasIban = iban != null && iban.isNotEmpty;
 
     return Column(

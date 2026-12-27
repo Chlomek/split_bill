@@ -13,12 +13,11 @@ import 'receipt_scanner_service.dart';
 
 /// Reads a receipt with Gemini through our `scan-receipt` Edge Function,
 /// which holds the Gemini key and the instructions, so neither ships in the
-/// app. Extracts line items, quantities, prices, taxes, and total.
+/// app. Extracts line items, quantities, prices, discounts, and total.
 /// Falls back to on-device ML Kit when not signed in, offline or overloaded.
 class GeminiReceiptScanner implements ReceiptScannerService {
   final String? Function() _accessToken;
   final Uri? _endpoint;
-  final String? _anonKey;
   final http.Client _httpClient;
   final ReceiptScannerService _mlKitFallback;
   final List<String>? _models;
@@ -27,7 +26,6 @@ class GeminiReceiptScanner implements ReceiptScannerService {
   GeminiReceiptScanner({
     String? Function()? accessToken,
     Uri? endpoint,
-    String? anonKey,
     http.Client? httpClient,
     ReceiptScannerService? mlKitFallback,
     List<String>? models,
@@ -38,7 +36,6 @@ class GeminiReceiptScanner implements ReceiptScannerService {
     ],
   }) : _accessToken = accessToken ?? _sessionToken,
        _endpoint = endpoint,
-       _anonKey = anonKey,
        _httpClient = httpClient ?? http.Client(),
        _mlKitFallback = mlKitFallback ?? MlKitReceiptScanner(),
        _models = models,
@@ -81,12 +78,6 @@ class GeminiReceiptScanner implements ReceiptScannerService {
   }
 
   @override
-  ReceiptScannerType get type => ReceiptScannerType.aiVision;
-
-  @override
-  String get displayName => 'Gemini Flash';
-
-  @override
   Future<ReceiptScanResult> scanReceipt(List<File> photos) async {
     final token = _accessToken();
     if (token == null || token.isEmpty) {
@@ -127,7 +118,7 @@ class GeminiReceiptScanner implements ReceiptScannerService {
                 headers: {
                   'Content-Type': 'application/json',
                   'Authorization': 'Bearer $token',
-                  'apikey': _anonKey ?? Env.supabaseAnonKey,
+                  'apikey': Env.supabaseAnonKey,
                 },
                 body: jsonEncode({'model': model, 'images': images}),
               )
@@ -217,15 +208,12 @@ class GeminiReceiptScanner implements ReceiptScannerService {
       return ReceiptScanResult(
         items: items,
         totalAmount: (parsedJson['total'] as num?)?.toDouble(),
-        subtotal: (parsedJson['subtotal'] as num?)?.toDouble(),
-        tax: (parsedJson['tax'] as num?)?.toDouble(),
         generalDiscount: (parsedJson['general_discount'] as num?)
             ?.toDouble()
             .abs(),
         currency: parsedJson['currency'] as String? ?? 'CZK',
         merchantName: parsedJson['merchant_name'] as String?,
         scannerType: ReceiptScannerType.aiVision,
-        isAiProcessed: true,
       );
     } catch (error, stackTrace) {
       // In case of network failure or parsing error, fallback to ML Kit

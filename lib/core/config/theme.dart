@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Colour tokens of the "pub receipt" design: paper ground, white receipt
 /// slips, ink text, emerald for actions and money coming in.
@@ -20,7 +20,6 @@ class AppColors {
   static const Color handle = Color(0xFFC9C3B6);
   static const Color track = Color(0xFFCFC8B8);
   static const Color doneFill = Color(0xFFF7F4EC);
-  static const Color soft = Color(0xFFF3EFE4);
   static const Color disabled = Color(0xFFDDD8CC);
   static const Color disabledText = Color(0xFF9A9488);
 
@@ -83,8 +82,6 @@ class AppFonts {
 class AppTheme {
   AppTheme._();
 
-  static const Color primaryColor = AppColors.emerald;
-
   /// Money the user is owed.
   static const Color positiveColor = AppColors.emerald;
 
@@ -145,6 +142,7 @@ class AppTheme {
       dialogTheme: const DialogThemeData(
         backgroundColor: AppColors.paper,
         surfaceTintColor: Colors.transparent,
+        barrierColor: Colors.black54,
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: AppColors.ink,

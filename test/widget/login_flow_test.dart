@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +8,7 @@ import 'package:split_bill/core/storage/local_store.dart';
 import 'package:split_bill/features/auth/application/account_actions.dart';
 import 'package:split_bill/features/auth/presentation/account_sheet.dart';
 import 'package:split_bill/features/auth/presentation/onboarding_view.dart';
+import 'package:split_bill/features/groups/application/group_actions.dart';
 import 'package:split_bill/features/groups/application/group_providers.dart';
 import 'package:split_bill/features/groups/presentation/groups_screen.dart';
 

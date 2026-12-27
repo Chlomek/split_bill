@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,7 +10,7 @@ import '../../../core/routing/route_names.dart';
 import '../../../core/services/deep_link_service.dart';
 import '../../../core/ui/backend_messages.dart';
 import '../../../core/ui/receipt_widgets.dart';
-import '../application/group_providers.dart';
+import '../application/group_actions.dart';
 import '../domain/group.dart';
 import 'group_visuals.dart';
 
